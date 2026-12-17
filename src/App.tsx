@@ -1,0 +1,58 @@
+import { lazy, Suspense } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { useAuth } from './lib/auth';
+import { Shell } from './components/Shell';
+import { Loading } from './components/ui';
+import Login from './pages/Login';
+
+const Overview = lazy(() => import('./pages/Overview'));
+const Users = lazy(() => import('./pages/Users'));
+const Roles = lazy(() => import('./pages/Roles'));
+const Security = lazy(() => import('./pages/Security'));
+const Audit = lazy(() => import('./pages/Audit'));
+const System = lazy(() => import('./pages/System'));
+const Settings = lazy(() => import('./pages/Settings'));
+const Streaming = lazy(() => import('./pages/Streaming'));
+const AnimeImport = lazy(() => import('./pages/AnimeImport'));
+const Anime = lazy(() => import('./pages/Anime'));
+const Catalog = lazy(() => import('./pages/sample/Catalog'));
+const Characters = lazy(() => import('./pages/sample/Characters'));
+const Curation = lazy(() => import('./pages/sample/Curation'));
+const Community = lazy(() => import('./pages/sample/Community'));
+const AI = lazy(() => import('./pages/sample/AI'));
+const Finance = lazy(() => import('./pages/sample/Finance'));
+const Marketing = lazy(() => import('./pages/sample/Marketing'));
+const Analytics = lazy(() => import('./pages/sample/Analytics'));
+
+export default function App() {
+  const { me, ready } = useAuth();
+  if (!ready) return <Loading label="Restoring session" />;
+  if (!me) return <Login />;
+  return (
+    <Shell>
+      <Suspense fallback={<Loading />}>
+        <Routes>
+          <Route path="/" element={<Overview />} />
+          <Route path="/analytics" element={<Analytics />} />
+          <Route path="/anime" element={<Anime />} />
+          <Route path="/streaming" element={<Streaming />} />
+          <Route path="/import" element={<AnimeImport />} />
+          <Route path="/manga" element={<Catalog key="manga" kind="manga" />} />
+          <Route path="/characters" element={<Characters />} />
+          <Route path="/curation" element={<Curation />} />
+          <Route path="/users" element={<Users />} />
+          <Route path="/roles" element={<Roles />} />
+          <Route path="/community" element={<Community />} />
+          <Route path="/ai" element={<AI />} />
+          <Route path="/finance" element={<Finance />} />
+          <Route path="/marketing" element={<Marketing />} />
+          <Route path="/security" element={<Security />} />
+          <Route path="/audit" element={<Audit />} />
+          <Route path="/system" element={<System />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </Shell>
+  );
+}

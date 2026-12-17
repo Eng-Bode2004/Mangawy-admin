@@ -1,0 +1,625 @@
+// The admin Anime page: every title in the catalogue (built from AniList),
+// its metadata and cast, and for each episode or movie: upload the video or
+// add a direct link, or an embed player page (its own player).
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Clapperboard, ExternalLink, Film, Link2, MonitorPlay, Search, Sparkles, Trash2, Tv, Upload, Users, X } from 'lucide-react';
+import { catalogApi, errorText, type CatalogDetail, type CatalogEpisode, type CatalogQuery, type CatalogRow, type TitleKind } from '@/lib/api';
+import { useApi, useDebounced } from '@/lib/hooks';
+import { SUB_EXT, VIDEO_EXT, uploader, type UploadItem } from '@/lib/uploader';
+import { ConfirmButton, Drawer, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Panel, Progress, StatCard, StatusBadge, Tabs, Toggle, cn, fmt, useToast } from '@/components/ui';
+
+const KIND_LABEL: Record<string, string> = { series: 'Series', movie: 'Movie', music: 'Music', other: 'Music' };
+const STATE_LABEL: Record<CatalogEpisode['videoState'], string> = { READY: 'Ready', PROCESSING: 'Processing', FAILED: 'Failed', NEEDS_REVIEW: 'Needs review', MISSING_VIDEO: 'No video' };
+const STATE_STYLE: Record<CatalogEpisode['videoState'], string> = {
+  READY: 'border-mint/40 bg-mint/10 text-mint',
+  PROCESSING: 'border-cyan/40 bg-cyan/10 text-cyan',
+  FAILED: 'border-rose/40 bg-rose/10 text-rose',
+  NEEDS_REVIEW: 'border-amber/40 bg-amber/10 text-amber',
+  MISSING_VIDEO: 'border-line bg-white/5 text-ink-dim',
+};
+const LANGS = [
+  ['ja', 'Japanese'],
+  ['ar', 'Arabic'],
+  ['en', 'English'],
+] as const;
+
+const stripHtml = (s: string | null) => (s ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim();
+const ext = (name: string) => (name.includes('.') ? name.split('.').pop()!.toLowerCase() : '');
+
+function useUploads() {
+  useSyncExternalStore(uploader.subscribe, uploader.snapshot);
+  return uploader;
+}
+
+export default function Anime() {
+  const [kind, setKind] = useState<'all' | TitleKind>('all');
+  const [search, setSearch] = useState('');
+  const q = useDebounced(search.trim(), 350);
+  const [video, setVideo] = useState<'' | 'none' | 'some' | 'complete'>('');
+  const [status, setStatus] = useState('');
+  const [year, setYear] = useState('');
+  const [sort, setSort] = useState<NonNullable<CatalogQuery['sort']>>('popular');
+  const [page, setPage] = useState(1);
+  const [openId, setOpenId] = useState<string | null>(null);
+  useEffect(() => setPage(1), [kind, q, video, status, year, sort]);
+
+  const query: CatalogQuery = {
+    q: q || undefined,
+    kind: kind === 'all' ? undefined : kind,
+    video: video || undefined,
+    status: status || undefined,
+    year: /^\d{4}$/.test(year) ? Number(year) : undefined,
+    sort,
+    page,
+    limit: 30,
+  };
+  const list = useApi(() => catalogApi.list(query), [JSON.stringify(query)]);
+  const d = list.data;
+  const c = d?.counts;
+  const music = c ? (c.music ?? c.other ?? 0) : undefined;
+
+  return (
+      <>
+        <PageHeader
+            kicker="Content"
+            title="Anime"
+            description="Every series and movie Mangawy knows about, kept up to date from AniList. Open a title to see its details and cast, then upload a video or add a link for each episode or movie."
+        />
+
+        <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard label="Titles" value={c ? fmt.num(c.all) : '—'} icon={<Clapperboard className="h-4 w-4" />} accent="cyan" hint="In the catalogue" />
+          <StatCard label="Series" value={c ? fmt.num(c.series) : '—'} icon={<Tv className="h-4 w-4" />} accent="violet" hint="TV, OVA, ONA and specials" />
+          <StatCard label="Movies" value={c ? fmt.num(c.movie) : '—'} icon={<Film className="h-4 w-4" />} accent="orange" hint={music ? `${fmt.num(music)} music videos are under Music` : undefined} />
+          <StatCard label="Watchable now" value={c ? fmt.num(c.withVideo) : '—'} icon={<CheckCircle2 className="h-4 w-4" />} accent="mint" hint={c ? `${fmt.num(c.episodesWithVideo)} episodes with video` : undefined} />
+        </div>
+
+        <Tabs
+            value={kind}
+            onChange={setKind}
+            tabs={[
+              { id: 'all', label: 'All', count: c?.all },
+              { id: 'series', label: 'Series', count: c?.series },
+              { id: 'movie', label: 'Movies', count: c?.movie },
+              { id: 'music', label: 'Music', count: music },
+            ]}
+        />
+
+        <Panel bodyClass="p-0">
+          <div className="flex flex-wrap items-center gap-2 border-b border-line/70 p-4">
+            <div className="relative min-w-[220px] flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-dim" />
+              <input className="input pl-9" placeholder="Search titles (English, Japanese, alternative names)" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search titles" />
+            </div>
+            <select className="input w-auto" value={video} onChange={(e) => setVideo(e.target.value as typeof video)} aria-label="Video">
+              <option value="">Any video state</option>
+              <option value="none">No video yet</option>
+              <option value="some">Has video</option>
+              <option value="complete">All episodes ready</option>
+            </select>
+            <select className="input w-auto" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
+              <option value="">Any status</option>
+              <option value="RELEASING">Airing</option>
+              <option value="FINISHED">Finished</option>
+              <option value="NOT_YET_RELEASED">Upcoming</option>
+              <option value="HIATUS">Hiatus</option>
+              <option value="CANCELLED">Cancelled</option>
+            </select>
+            <input className="input w-24" placeholder="Year" inputMode="numeric" maxLength={4} value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, ''))} aria-label="Year" />
+            <select className="input w-auto" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort">
+              <option value="popular">Most popular</option>
+              <option value="year">Newest year</option>
+              <option value="title">Title A–Z</option>
+              <option value="newest">Recently added</option>
+              <option value="updated">Recently updated</option>
+            </select>
+          </div>
+
+          {list.error ? (
+              <div className="p-5">
+                <ErrorBox message={list.error} onRetry={list.reload} />
+              </div>
+          ) : !d ? (
+              <Loading label="Loading titles" />
+          ) : !d.items.length ? (
+              <Empty icon={<Clapperboard className="h-5 w-5" />} title="No titles match" hint="Try fewer filters, or another spelling." />
+          ) : (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="table-head">
+                    <tr>
+                      <th className="px-4 py-3">Title</th>
+                      <th className="px-3 py-3">Type</th>
+                      <th className="px-3 py-3">Year</th>
+                      <th className="px-3 py-3">Studio</th>
+                      <th className="px-3 py-3">Status</th>
+                      <th className="min-w-[160px] px-3 py-3">Video</th>
+                      <th className="px-4 py-3" />
+                    </tr>
+                    </thead>
+                    <tbody className={cn(list.loading && 'opacity-60')}>
+                    {d.items.map((r) => (
+                        <TitleRow key={r.id} r={r} onOpen={() => setOpenId(r.id)} />
+                    ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="flex items-center justify-between gap-3 border-t border-line/70 px-4 py-3 text-xs text-ink-dim">
+              <span>
+                {fmt.num((page - 1) * 30 + 1)}–{fmt.num(Math.min(page * 30, d.total))} of {fmt.num(d.total)}
+              </span>
+                  <div className="flex items-center gap-2">
+                    <button type="button" className="btn-ghost btn-sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label="Previous page">
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <span className="font-mono">
+                  {page} / {fmt.num(Math.max(1, d.pages))}
+                </span>
+                    <button type="button" className="btn-ghost btn-sm" disabled={page >= d.pages} onClick={() => setPage((p) => p + 1)} aria-label="Next page">
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </>
+          )}
+        </Panel>
+
+        {openId && <TitleDrawer id={openId} onClose={() => setOpenId(null)} onChanged={list.reload} />}
+      </>
+  );
+}
+
+function Cover({ url, title, className }: { url: string | null; title: string; className?: string }) {
+  return url ? (
+      <img src={url} alt="" loading="lazy" className={cn('rounded-lg border border-line object-cover', className)} />
+  ) : (
+      <div aria-hidden className={cn('grid place-items-center rounded-lg border border-line bg-white/[0.03] font-display text-xs text-ink-dim', className)}>
+        {title.slice(0, 2).toUpperCase()}
+      </div>
+  );
+}
+
+function TitleRow({ r, onOpen }: { r: CatalogRow; onOpen: () => void }) {
+  const pct = r.episodes ? (r.episodesWithVideo / r.episodes) * 100 : 0;
+  return (
+      <tr className="table-row cursor-pointer" onClick={onOpen}>
+        <td className="px-4 py-2.5">
+          <div className="flex items-center gap-3">
+            <Cover url={r.coverUrl} title={r.title} className="h-12 w-9 shrink-0" />
+            <div className="min-w-0">
+              <p className="truncate font-medium text-ink">{r.title}</p>
+              {r.originalTitle && r.originalTitle !== r.title && <p className="truncate text-xs text-ink-dim">{r.originalTitle}</p>}
+            </div>
+          </div>
+        </td>
+        <td className="px-3 py-2.5">
+        <span className={cn('chip', r.kind === 'movie' ? 'border-orange/40 text-orange' : r.kind === 'series' ? 'border-violet/40 text-violet-soft' : 'border-mint/40 text-mint')}>
+          {KIND_LABEL[r.kind]} · {r.format}
+        </span>
+        </td>
+        <td className="px-3 py-2.5 font-mono text-xs text-ink-muted">{r.seasonYear ?? '—'}</td>
+        <td className="max-w-[160px] truncate px-3 py-2.5 text-xs text-ink-muted">{r.studios.join(', ') || '—'}</td>
+        <td className="px-3 py-2.5">
+          <StatusBadge status={r.status} />
+          {!r.isPublished && <span className="ml-1.5 chip border-amber/40 text-amber">Hidden</span>}
+        </td>
+        <td className="px-3 py-2.5">
+          <div className="mb-1 flex justify-between font-mono text-[11px] text-ink-dim">
+          <span>
+            {r.episodesWithVideo}/{r.episodes} {r.kind === 'movie' ? 'film' : 'eps'}
+          </span>
+            <span>{Math.round(pct)}%</span>
+          </div>
+          <Progress value={pct} accent={pct >= 100 ? 'mint' : pct > 0 ? 'cyan' : 'violet'} />
+        </td>
+        <td className="px-4 py-2.5 text-right">
+          <button type="button" className="btn-ghost btn-sm" onClick={onOpen}>
+            Open
+          </button>
+        </td>
+      </tr>
+  );
+}
+
+// ── One title ──────────────────────────────────────────────────────────
+
+function TitleDrawer({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+  const detail = useApi(() => catalogApi.detail(id), [id]);
+  const d = detail.data;
+  const toast = useToast();
+  const uploads = useUploads();
+  // Re-read while anything for this title is uploading or processing.
+  const busy = d?.seasons.some((s) => s.episodes.some((e) => e.videoState === 'PROCESSING' || uploads.forEpisode(e._id).some((u) => ['starting', 'uploading', 'finishing'].includes(u.state))));
+  useEffect(() => {
+    if (!busy) return;
+    const t = setInterval(detail.reload, 5000);
+    return () => clearInterval(t);
+  }, [busy, detail.reload]);
+
+  const refresh = () => {
+    detail.reload();
+    onChanged();
+  };
+
+  return (
+      <Drawer open onClose={onClose} wide title={d ? d.anime.title : 'Loading…'}>
+        {detail.error ? (
+            <ErrorBox message={detail.error} onRetry={detail.reload} />
+        ) : !d ? (
+            <Loading />
+        ) : (
+            <div className="space-y-5">
+              <TitleHeader d={d} onPublished={async (v) => {
+                try {
+                  await catalogApi.setPublished(d.anime._id, v);
+                  toast(v ? 'Visible to users' : 'Hidden from users');
+                  refresh();
+                } catch (e) {
+                  toast(errorText(e), 'error');
+                }
+              }} />
+              <Episodes d={d} onChanged={refresh} />
+              <Cast d={d} />
+            </div>
+        )}
+      </Drawer>
+  );
+}
+
+function TitleHeader({ d, onPublished }: { d: CatalogDetail; onPublished: (v: boolean) => void }) {
+  const a = d.anime;
+  const [more, setMore] = useState(false);
+  const synopsis = stripHtml(a.synopsis);
+  const arabic = d.translations.find((t) => t.language_code === 'ar');
+  return (
+      <section className="panel overflow-hidden">
+        {d.bannerUrl && <img src={d.bannerUrl} alt="" className="h-28 w-full object-cover opacity-70" />}
+        <div className="flex gap-4 p-4">
+          <Cover url={d.coverUrl} title={a.title} className="h-40 w-28 shrink-0" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={cn('chip', d.kind === 'movie' ? 'border-orange/40 text-orange' : d.kind === 'series' ? 'border-violet/40 text-violet-soft' : 'border-mint/40 text-mint')}>{KIND_LABEL[d.kind] ?? d.kind}</span>
+              <StatusBadge status={a.status} />
+              {a.average_score != null && <span className="chip">★ {a.average_score}%</span>}
+              {d.anilistId && (
+                  <a className="chip hover:text-cyan" href={`https://anilist.co/anime/${d.anilistId}`} target="_blank" rel="noreferrer">
+                    AniList <ExternalLink className="h-3 w-3" />
+                  </a>
+              )}
+            </div>
+            {a.original_title && <p className="text-sm text-ink-muted">{a.original_title}</p>}
+            {arabic && <p dir="rtl" className="text-sm text-ink-muted">{arabic.title}</p>}
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-3">
+              {(
+                  [
+                    ['Format', a.format],
+                    ['Year', a.season ? `${a.season.toLowerCase()} ${a.season_year ?? ''}` : a.season_year],
+                    ['Episodes', a.episode_count],
+                    ['Length', a.episode_duration_minutes ? `${a.episode_duration_minutes} min` : null],
+                    ['Source', a.source_material?.replace(/_/g, ' ').toLowerCase()],
+                    ['Studio', a.studios.join(', ')],
+                    ['Aired', a.start_date ? `${fmt.date(a.start_date)}${a.end_date ? ` – ${fmt.date(a.end_date)}` : ''}` : null],
+                    ['Next episode', a.next_episode_number && a.next_episode_at ? `${a.next_episode_number} · ${fmt.dateTime(a.next_episode_at)}` : null],
+                    ['Popularity', fmt.compact(a.popularity_score)],
+                  ] as [string, unknown][]
+              )
+                  .filter(([, v]) => v !== null && v !== undefined && v !== '')
+                  .map(([k, v]) => (
+                      <div key={k} className="min-w-0">
+                        <dt className="label">{k}</dt>
+                        <dd className="truncate capitalize text-ink">{String(v)}</dd>
+                      </div>
+                  ))}
+            </dl>
+            <div className="flex items-center gap-2 pt-1">
+              <Toggle checked={a.is_published} onChange={onPublished} label="Visible to users" />
+              <span className="text-xs text-ink-muted">{a.is_published ? 'Visible to users' : 'Hidden from users'}</span>
+            </div>
+          </div>
+        </div>
+        <div className="space-y-3 border-t border-line/70 p-4">
+          {d.genres.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {d.genres.map((g) => (
+                    <span key={g} className="chip border-cyan/30 text-cyan">
+                {g}
+              </span>
+                ))}
+                {a.tags.map((t) => (
+                    <span key={t} className="chip">
+                {t}
+              </span>
+                ))}
+              </div>
+          )}
+          {synopsis && (
+              <p className={cn('whitespace-pre-line text-sm leading-relaxed text-ink-muted', !more && 'line-clamp-4')}>
+                {synopsis}
+              </p>
+          )}
+          {synopsis.length > 320 && (
+              <button type="button" className="text-xs text-cyan hover:underline" onClick={() => setMore((m) => !m)}>
+                {more ? 'Show less' : 'Read more'}
+              </button>
+          )}
+          {a.alternative_titles.length > 0 && <p className="text-xs text-ink-dim">Also known as: {a.alternative_titles.slice(0, 8).join(' · ')}</p>}
+          {!a.enriched_at && <p className="text-xs text-amber">Cast and themes are still being imported for this title.</p>}
+        </div>
+      </section>
+  );
+}
+
+function Episodes({ d, onChanged }: { d: CatalogDetail; onChanged: () => void }) {
+  const [linkFor, setLinkFor] = useState<{ episode: CatalogEpisode; mode: 'link' | 'embed' } | null>(null);
+  const [season, setSeason] = useState(0);
+  const seasons = d.seasons.filter((s) => s.episodes.length);
+  const all = seasons.flatMap((s) => s.episodes);
+  const ready = all.filter((e) => e.videoState === 'READY').length;
+  const current = seasons[Math.min(season, seasons.length - 1)];
+  return (
+      <Panel
+          title={d.kind === 'movie' ? 'Movie video' : 'Episodes'}
+          subtitle={`${ready} of ${all.length} ${d.kind === 'movie' ? 'ready' : 'episodes ready'} · upload a video file, add a direct link (HLS .m3u8, DASH .mpd or .mp4) or an embed player page`}
+          bodyClass="p-0"
+      >
+        {seasons.length > 1 && (
+            <div className="flex gap-1 overflow-x-auto border-b border-line/70 px-4 py-2">
+              {seasons.map((s, i) => (
+                  <button key={s._id} type="button" onClick={() => setSeason(i)} className={cn('chip', i === season && 'border-cyan/50 text-cyan')}>
+                    {s.title || `Season ${s.season_number}`}
+                  </button>
+              ))}
+            </div>
+        )}
+        {!current ? (
+            <Empty icon={<Tv className="h-5 w-5" />} title="No episodes yet" hint="AniList has not listed episodes for this title yet. They are added automatically as they are announced." />
+        ) : (
+            <ul className="divide-y divide-line/60">
+              {current.episodes.map((e) => (
+                  <EpisodeRow key={e._id} e={e} movie={d.kind === 'movie'} onLink={(mode) => setLinkFor({ episode: e, mode })} onChanged={onChanged} />
+              ))}
+            </ul>
+        )}
+        {linkFor && <LinkModal episode={linkFor.episode} mode={linkFor.mode} title={d.anime.title} onClose={() => setLinkFor(null)} onDone={onChanged} />}
+      </Panel>
+  );
+}
+
+function EpisodeRow({ e, movie, onLink, onChanged }: { e: CatalogEpisode; movie: boolean; onLink: (mode: 'link' | 'embed') => void; onChanged: () => void }) {
+  const uploads = useUploads();
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const [replace, setReplace] = useState(false);
+  const mine = uploads.forEpisode(e._id).filter((u) => u.state !== 'cancelled');
+  const live = mine.at(-1);
+  const hasVideo = e.assets.some((a) => a.is_active);
+
+  const pick = (files: FileList | null) => {
+    const list = [...(files ?? [])];
+    const video = list.find((f) => VIDEO_EXT.includes(ext(f.name)));
+    if (!video) {
+      toast(`Choose a video file (${VIDEO_EXT.slice(0, 5).join(', ')}…).`, 'error');
+      return;
+    }
+    try {
+      uploader.addForEpisode(e._id, video, list.filter((f) => SUB_EXT.includes(ext(f.name))), replace || hasVideo);
+      toast(`Uploading ${video.name}`, 'info');
+    } catch (err) {
+      toast(errorText(err), 'error');
+    }
+  };
+
+  return (
+      <li className="px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="w-12 shrink-0 font-mono text-xs text-ink-dim">{movie ? 'Film' : `EP ${e.episode_number}`}</span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm text-ink">{e.title || (movie ? 'Full movie' : `Episode ${e.episode_number}`)}</p>
+            <p className="text-xs text-ink-dim">
+              {e.duration_seconds ? `${Math.round(e.duration_seconds / 60)} min` : ''}
+              {e.subtitles.length > 0 && ` · subtitles: ${e.subtitles.join(', ')}`}
+              {e.air_date && ` · ${fmt.date(e.air_date)}`}
+            </p>
+          </div>
+          <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em]', STATE_STYLE[e.videoState])}>{STATE_LABEL[e.videoState]}</span>
+          <input ref={input} type="file" hidden multiple accept={[...VIDEO_EXT, ...SUB_EXT].map((x) => `.${x}`).join(',')} onChange={(ev) => {
+            pick(ev.target.files);
+            ev.target.value = '';
+          }} />
+          <button type="button" className="btn-ghost btn-sm" onClick={() => input.current?.click()} disabled={!!live && ['waiting', 'starting', 'uploading', 'finishing'].includes(live.state)}>
+            <Upload className="h-3.5 w-3.5" /> {hasVideo ? 'Replace video' : 'Upload video'}
+          </button>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => onLink('link')}>
+            <Link2 className="h-3.5 w-3.5" /> Add link
+          </button>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => onLink('embed')} title="Show a partner's own player for this episode">
+            <MonitorPlay className="h-3.5 w-3.5" /> Official embed
+          </button>
+        </div>
+
+        {live && <UploadLine item={live} />}
+        {e.uploadError && e.videoState === 'FAILED' && <p className="mt-2 text-xs text-rose">{e.uploadError}</p>}
+        {e.videoState === 'NEEDS_REVIEW' && <p className="mt-2 text-xs text-amber">An upload for this episode is waiting in Import &amp; Upload → Review.</p>}
+
+        {e.assets.length > 0 && (
+            <ul className="mt-2 space-y-1.5 pl-[3.75rem]">
+              {e.assets.map((a) => (
+                  <li key={a._id} className="flex flex-wrap items-center gap-2 text-xs">
+              <span className={cn('chip', a.source === 'LINK' ? 'border-violet/40 text-violet-soft' : a.source === 'EMBED' ? 'border-amber/40 text-amber' : 'border-cyan/40 text-cyan')}>
+                {a.source === 'LINK' ? `Link · ${a.protocol}` : a.source === 'EMBED' ? 'Official embed' : `Uploaded · ${a.protocol}`}
+              </span>
+                    <span className={cn('font-mono text-[10px] uppercase', a.is_active && a.availability === 'AVAILABLE' ? 'text-mint' : 'text-ink-dim')}>{a.is_active ? a.availability.toLowerCase() : 'removed'}</span>
+                    {a.url && <span className="min-w-0 max-w-[340px] truncate text-ink-dim" title={a.url}>{a.url}</span>}
+                    {!a.providerActive && a.is_active && <span className="text-amber">source switched off</span>}
+                    {a.source !== 'UPLOAD' && a.is_active && (
+                        <ConfirmButton
+                            label={<Trash2 className="h-3.5 w-3.5" />}
+                            danger
+                            className="ml-auto rounded-lg p-1 text-ink-dim hover:text-rose"
+                            confirm={a.source === 'EMBED' ? 'Remove this embedded player? Users will no longer be able to watch it here.' : 'Remove this link? Users will no longer be able to play it.'}
+                            onConfirm={async () => {
+                              try {
+                                await catalogApi.removeLink(a._id);
+                                toast(a.source === 'EMBED' ? 'Embed removed' : 'Link removed');
+                                onChanged();
+                              } catch (err) {
+                                toast(errorText(err), 'error');
+                              }
+                            }}
+                        />
+                    )}
+                  </li>
+              ))}
+            </ul>
+        )}
+        {hasVideo && !live && (
+            <label className="mt-2 flex items-center gap-2 pl-[3.75rem] text-[11px] text-ink-dim">
+              <input type="checkbox" checked={replace} onChange={(ev) => setReplace(ev.target.checked)} /> A new upload replaces the current video
+            </label>
+        )}
+      </li>
+  );
+}
+
+function UploadLine({ item }: { item: UploadItem }) {
+  const pct = item.file.size ? (item.sentBytes / item.file.size) * 100 : 0;
+  const server = item.upload?.status;
+  const label =
+      item.state === 'error'
+          ? item.error ?? 'Failed'
+          : item.state === 'sent'
+              ? server === 'READY'
+                  ? 'Ready to watch'
+                  : server === 'FAILED'
+                      ? item.upload?.error ?? 'Processing failed'
+                      : server === 'NEEDS_REVIEW'
+                          ? 'Needs review in Import & Upload'
+                          : `Processing (${(server ?? 'queued').toLowerCase()})`
+              : item.state === 'uploading'
+                  ? `${Math.round(pct)}%${item.bytesPerSecond ? ` · ${(item.bytesPerSecond / 1024 / 1024).toFixed(1)} MB/s` : ''}${item.resumed ? ' · resumed' : ''}`
+                  : item.state;
+  return (
+      <div className="mt-2 pl-[3.75rem]">
+        <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
+          <span className="truncate text-ink-muted">{item.file.name}</span>
+          <span className={cn('shrink-0', item.state === 'error' || server === 'FAILED' ? 'text-rose' : server === 'READY' ? 'text-mint' : 'text-ink-dim')}>{label}</span>
+          {['waiting', 'starting', 'uploading'].includes(item.state) && (
+              <button type="button" className="text-ink-dim hover:text-rose" aria-label="Cancel upload" onClick={() => uploader.cancel(item.key)}>
+                <X className="h-3.5 w-3.5" />
+              </button>
+          )}
+          {item.state === 'error' && (
+              <button type="button" className="text-cyan hover:underline" onClick={() => uploader.retry(item.key)}>
+                Retry
+              </button>
+          )}
+        </div>
+        {item.state !== 'sent' && item.state !== 'error' && <Progress value={pct} />}
+      </div>
+  );
+}
+
+function LinkModal({ episode, mode, title, onClose, onDone }: { episode: CatalogEpisode; mode: 'link' | 'embed'; title: string; onClose: () => void; onDone: () => void }) {
+  const embed = mode === 'embed';
+  const toast = useToast();
+  const [url, setUrl] = useState('');
+  const [lang, setLang] = useState('ja');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const kind = useMemo(() => {
+    const p = url.split(/[?#]/)[0]!.toLowerCase();
+    return p.endsWith('.m3u8') ? 'HLS' : p.endsWith('.mpd') ? 'DASH' : /\.(mp4|m4v)$/.test(p) ? 'MP4' : null;
+  }, [url]);
+
+  const submit = async (ev: FormEvent) => {
+    ev.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const body = { url: url.trim(), languageCode: lang };
+      if (embed) await catalogApi.addEmbed(episode._id, body);
+      else await catalogApi.addLink(episode._id, body);
+      toast(embed ? "Embed added: users watch it in the partner's player" : 'Link added: users can watch it now');
+      onDone();
+      onClose();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+      <Modal
+          open
+          onClose={onClose}
+          title={`${embed ? 'Official embed' : 'Add a link'} · ${title}${episode.episode_number ? ` · EP ${episode.episode_number}` : ''}`}
+          footer={
+            <>
+              <button type="button" className="btn-ghost" onClick={onClose}>
+                Cancel
+              </button>
+              <button type="submit" form="link-form" className="btn-primary" disabled={busy || (embed ? !/^https?:\/\/\S+$/i.test(url.trim()) || !!kind : !kind)}>
+                {busy ? 'Saving…' : embed ? 'Add embed' : 'Add link'}
+              </button>
+            </>
+          }
+      >
+        <form id="link-form" onSubmit={submit} className="space-y-4">
+          {embed ? (
+              <Field
+                  label="Embed link"
+                  hint={
+                    kind
+                        ? 'This is a video file: use "Add link" instead.'
+                        : "The player page URL. Mangawy shows it in an iframe; if the site forbids framing, viewers get an 'open in new tab' fallback."
+                  }
+              >
+                <input className="input font-mono text-xs" placeholder="https://partner.example.com/embed/episode-id" value={url} onChange={(e) => setUrl(e.target.value)} required autoFocus />
+              </Field>
+          ) : (
+              <Field label="Video link" hint={kind ? `Recognised as ${kind}. Mangawy plays it in its own player.` : 'A direct video file: .m3u8 (HLS), .mpd (DASH) or .mp4. For a player page, use "Official embed".'}>
+                <input className="input font-mono text-xs" placeholder="https://cdn.example.com/show/ep01/master.m3u8" value={url} onChange={(e) => setUrl(e.target.value)} required autoFocus />
+              </Field>
+          )}
+          <Field label="Audio language">
+            <select className="input" value={lang} onChange={(e) => setLang(e.target.value)}>
+              {LANGS.map(([code, name]) => (
+                  <option key={code} value={code}>
+                    {name}
+                  </option>
+              ))}
+            </select>
+          </Field>
+          {error && <ErrorBox message={error} />}
+          <p className="flex items-center gap-1.5 text-xs text-ink-dim">
+            <Sparkles className="h-3.5 w-3.5 text-cyan" />{' '}
+            {embed ? 'The episode is published immediately. The browser enforces the site\'s framing rules; a blocked iframe shows an "open in new tab" fallback.' : 'The link is saved and the episode is published immediately.'}
+          </p>
+        </form>
+      </Modal>
+  );
+}
+
+function Cast({ d }: { d: CatalogDetail }) {
+  if (!d.cast.length) return null;
+  return (
+      <Panel title={<span className="flex items-center gap-2"><Users className="h-4 w-4 text-cyan" /> Characters &amp; voice actors</span>} subtitle="From AniList. Users can search by these names.">
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {d.cast.map((c) => (
+              <li key={c.id} className="flex items-center gap-3 rounded-xl border border-line/70 p-2.5">
+                <Cover url={c.imageUrl} title={c.name} className="h-14 w-10 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-ink">{c.name}</p>
+                  <p className="truncate text-xs text-ink-dim">
+                    {c.role.toLowerCase()}
+                    {c.nativeName ? ` · ${c.nativeName}` : ''}
+                  </p>
+                  {c.voiceActors.length > 0 && <p className="truncate text-xs text-violet-soft">🎙 {c.voiceActors.map((v) => v.name).join(', ')}</p>}
+                </div>
+              </li>
+          ))}
+        </ul>
+      </Panel>
+  );
+}

@@ -1,0 +1,30 @@
+# Mangawy Command Center (Admin Dashboard)
+
+React 19 + Vite + Tailwind. Talks to the Mangawy backend (`../Backend`).
+
+```bash
+npm install
+npm run dev      # http://localhost:5190
+npm run build    # static files in dist/
+```
+
+## Connecting to the API
+
+- **Production build:** set `VITE_API_URL` (default `https://mangawy-backend-mangawy.cloud.thalmet.com/api/v1`) and add the dashboard's address to the backend's `CORS_ORIGINS`.
+- **Local (`npm run dev`):** `.env.development.local` points at `/api/v1`, and Vite forwards it to the deployed backend, so you sign in with your real admin account and no CORS setup is needed. To use the throwaway local backend instead (`bun run dev:memory` in `Backend/`, codes printed in its console), start with `API_PROXY=http://localhost:4000`.
+
+## Sign-in
+
+1. Email + password. The first time, an address listed in the backend's `ADMIN_EMAILS` sets its password here.
+2. A 5-digit code sent to that email.
+3. If two-factor is on (Settings → My account & 2FA): the authenticator app code, or a recovery code.
+
+The access token lives in memory and the refresh token in `sessionStorage`, so closing the tab signs out. Admin sessions last 12 hours.
+
+## Modules
+
+| Live (backend data) | Sample data (no API yet, marked **Sample**) |
+| --- | --- |
+| Overview, Users, Roles & Access, Security, Audit Log, System Health, Settings → My account & 2FA | Analytics, Anime, Manga, Characters, Homepage, Community, Mangawy AI, Subscriptions, Notifications, Settings → Platform, API keys, backups |
+
+Sample modules keep changes in `localStorage` and are built to be wired to real endpoints as those backend modules are added (`src/lib/sample.ts` holds their data).
