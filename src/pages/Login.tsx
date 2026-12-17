@@ -5,6 +5,9 @@ import { CodeInput, Spinner, cn } from '@/components/ui';
 
 type Stage =
   | { kind: 'credentials' }
+  | { kind: 'forgot' }
+  | { kind: 'resetCode' }
+  | { kind: 'newPassword'; token: string }
   | { kind: 'email'; token: string; firstTime: boolean; hint: string; expiresAt: number }
   | { kind: 'totp'; token: string; expiresAt: number };
 
@@ -25,6 +28,9 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(0);
   const [now, setNow] = useState(Date.now());
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -51,13 +57,14 @@ export default function Login() {
     if (e instanceof ApiError && e.code === 'RATE_LIMITED') {
       const s = Number(e.details?.retryAfterSeconds ?? 0);
       setError(s ? `Please wait ${s}s before asking for another code.` : e.message);
-    } else if (e instanceof ApiError && e.status === 401 && stage.kind !== 'credentials' && /expired|no longer/i.test(e.message)) {
+    } else if (e instanceof ApiError && e.status === 401 && (stage.kind === 'email' || stage.kind === 'totp') && /expired|no longer/i.test(e.message)) {
       setError('This sign-in expired. Start again.');
     } else setError(errorText(e));
   };
 
   const submitCredentials = async (e: FormEvent) => {
     e.preventDefault();
+    setNotice(null);
     setBusy(true);
     setError(null);
     try {
@@ -70,7 +77,7 @@ export default function Login() {
   };
 
   const submitCode = async (value = code) => {
-    if (stage.kind === 'credentials' || busy) return;
+    if ((stage.kind !== 'email' && stage.kind !== 'totp') || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -103,10 +110,63 @@ export default function Login() {
     setCode('');
     setError(null);
     setUseRecovery(false);
+    setNewPassword('');
+    setConfirmPassword('');
   };
 
-  const stepIndex = stage.kind === 'credentials' ? 0 : stage.kind === 'email' ? 1 : 2;
-  const left = stage.kind === 'credentials' ? 0 : Math.max(0, Math.round((stage.expiresAt - now) / 1000));
+  // ── Forgot password ──
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const startForgot = () => {
+    restart();
+    setNotice(null);
+    setStage({ kind: 'forgot' });
+  };
+  const sendResetCode = () =>
+    run(async () => {
+      await authApi.sendResetCode(email.trim());
+      setCode('');
+      setResendIn(60);
+      setStage({ kind: 'resetCode' });
+    });
+  const submitResetCode = (value = code) =>
+    run(async () => {
+      try {
+        const { token } = await authApi.verifyResetCode(email.trim(), value);
+        setCode('');
+        setStage({ kind: 'newPassword', token });
+      } catch (err) {
+        setCode('');
+        throw err;
+      }
+    });
+  const submitNewPassword = (e: FormEvent) => {
+    e.preventDefault();
+    if (stage.kind !== 'newPassword') return;
+    if (newPassword !== confirmPassword) {
+      setError('The two passwords are different.');
+      return;
+    }
+    void run(async () => {
+      await authApi.resetPassword(stage.token, newPassword);
+      restart();
+      setPassword('');
+      setNotice('Password changed. Sign in with your new password.');
+    });
+  };
+
+  const resetting = stage.kind === 'forgot' || stage.kind === 'resetCode' || stage.kind === 'newPassword';
+  const stepIndex = stage.kind === 'email' ? 1 : stage.kind === 'totp' ? 2 : 0;
+  const left = stage.kind === 'email' || stage.kind === 'totp' ? Math.max(0, Math.round((stage.expiresAt - now) / 1000)) : 0;
 
   return (
     <div className="relative grid min-h-screen overflow-hidden lg:grid-cols-[1.1fr_1fr]">
@@ -155,7 +215,7 @@ export default function Login() {
             <p className="font-display text-lg font-bold tracking-[0.2em]">MANGAWY</p>
           </div>
 
-          <ol className="mb-8 flex items-center gap-2" aria-label="Sign-in steps">
+          <ol className={cn('mb-8 flex items-center gap-2', resetting && 'invisible')} aria-label="Sign-in steps">
             {STEPS.map((s, i) => (
               <li key={s.label} className="flex flex-1 items-center gap-2">
                 <span
@@ -203,11 +263,94 @@ export default function Login() {
                       {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
-                  <span className="mt-1.5 block text-xs text-ink-dim">First time here? The password you type now becomes your admin password (10+ characters).</span>
+                  <span className="mt-1.5 flex items-start justify-between gap-3 text-xs text-ink-dim">
+                    <span>First time here? The password you type now becomes your admin password (10+ characters).</span>
+                    <button type="button" onClick={startForgot} className="shrink-0 text-cyan hover:underline">
+                      Forgot password?
+                    </button>
+                  </span>
                 </label>
+                {notice && !error && <p role="status" className="rounded-lg border border-mint/40 bg-mint/10 px-3 py-2 text-sm text-mint">{notice}</p>}
                 {error && <p role="alert" className="rounded-lg border border-rose/40 bg-rose/10 px-3 py-2 text-sm text-rose">{error}</p>}
                 <button className="btn-primary w-full py-3" disabled={busy || !email || !password}>
                   {busy ? <Spinner /> : <Lock className="h-4 w-4" />} Continue
+                </button>
+              </form>
+            )}
+
+            {stage.kind === 'forgot' && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void sendResetCode();
+                }}
+                className="space-y-5"
+              >
+                <div>
+                  <h2 className="font-display text-2xl font-bold">Reset your password</h2>
+                  <p className="mt-1 text-sm text-ink-muted">Enter your admin email. If it has an account, we’ll email it a code.</p>
+                </div>
+                <label className="block">
+                  <span className="label mb-1.5 block">Email</span>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-dim" />
+                    <input className="input pl-10" type="email" autoComplete="username" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@mangawy.app" />
+                  </div>
+                </label>
+                {error && <p role="alert" className="rounded-lg border border-rose/40 bg-rose/10 px-3 py-2 text-sm text-rose">{error}</p>}
+                <button className="btn-primary w-full py-3" disabled={busy || !email}>
+                  {busy ? <Spinner /> : <MailCheck className="h-4 w-4" />} Send code
+                </button>
+              </form>
+            )}
+
+            {stage.kind === 'resetCode' && (
+              <div className="space-y-5">
+                <div>
+                  <h2 className="font-display text-2xl font-bold">Check your email</h2>
+                  <p className="mt-1 text-sm text-ink-muted">
+                    If <b className="text-ink">{email.trim()}</b> has an account, we sent it a 5-digit code to reset the password.
+                  </p>
+                </div>
+                <CodeInput length={5} value={code} onChange={setCode} onComplete={(v) => void submitResetCode(v)} autoFocus invalid={!!error} />
+                {error && <p role="alert" className="text-center text-sm text-rose">{error}</p>}
+                <button className="btn-primary w-full py-3" disabled={busy || code.length !== 5} onClick={() => void submitResetCode()}>
+                  {busy && <Spinner />} Verify code
+                </button>
+                <div className="flex justify-end text-xs">
+                  <button type="button" onClick={() => void sendResetCode()} disabled={busy || resendIn > 0} className="text-cyan hover:underline disabled:text-ink-dim disabled:no-underline">
+                    {resendIn > 0 ? `Resend in ${resendIn}s` : 'Send a new code'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {stage.kind === 'newPassword' && (
+              <form onSubmit={submitNewPassword} className="space-y-5">
+                <div>
+                  <h2 className="font-display text-2xl font-bold">Choose a new password</h2>
+                  <p className="mt-1 text-sm text-ink-muted">At least 10 characters. You’ll be signed out everywhere else.</p>
+                </div>
+                <label className="block">
+                  <span className="label mb-1.5 block">New password</span>
+                  <div className="relative">
+                    <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-dim" />
+                    <input className="input px-10" type={showPw ? 'text' : 'password'} autoComplete="new-password" required minLength={10} maxLength={128} autoFocus value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+                    <button type="button" onClick={() => setShowPw((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-dim hover:text-ink" aria-label={showPw ? 'Hide password' : 'Show password'}>
+                      {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </label>
+                <label className="block">
+                  <span className="label mb-1.5 block">Repeat it</span>
+                  <div className="relative">
+                    <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-dim" />
+                    <input className="input pl-10" type={showPw ? 'text' : 'password'} autoComplete="new-password" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+                  </div>
+                </label>
+                {error && <p role="alert" className="rounded-lg border border-rose/40 bg-rose/10 px-3 py-2 text-sm text-rose">{error}</p>}
+                <button className="btn-primary w-full py-3" disabled={busy || newPassword.length < 10 || !confirmPassword}>
+                  {busy ? <Spinner /> : <Lock className="h-4 w-4" />} Save new password
                 </button>
               </form>
             )}
@@ -276,7 +419,7 @@ export default function Login() {
 
             {stage.kind !== 'credentials' && (
               <button type="button" onClick={restart} className="mt-6 flex items-center gap-1.5 text-xs text-ink-dim hover:text-ink">
-                <ArrowLeft className="h-3.5 w-3.5" /> Start over
+                <ArrowLeft className="h-3.5 w-3.5" /> {resetting ? 'Back to sign-in' : 'Start over'}
               </button>
             )}
           </div>

@@ -316,6 +316,10 @@ export const authApi = {
   verifyCode: (challengeToken: string, code: string) => request<LoginStep>('POST', '/admin/auth/verify-code', { challengeToken, code }),
   verifyTotp: (challengeToken: string, code: string) => request<LoginStep>('POST', '/admin/auth/verify-2fa', { challengeToken, code }),
   resend: (challengeToken: string) => request<{ sent: boolean; expiresInSeconds: number }>('POST', '/admin/auth/resend', { challengeToken }),
+  // Forgot password: the same reset the apps use (code by email → new password).
+  sendResetCode: (email: string) => request<{ sent: boolean }>('POST', '/auth/code/send', { email, purpose: 'PASSWORD_RESET' }),
+  verifyResetCode: (email: string, code: string) => request<{ token: string }>('POST', '/auth/code/verify', { email, code, purpose: 'PASSWORD_RESET' }),
+  resetPassword: (token: string, password: string) => request<{ reset: boolean }>('POST', '/auth/password/reset', { token, password }),
 };
 
 const qs = (params: Record<string, string | number | undefined>) => {
