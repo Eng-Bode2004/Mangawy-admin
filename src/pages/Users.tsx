@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight, LogOut, Plus, Search, UserX, Users as UsersIcon, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LogOut, Plus, Search, Trash2, UserX, Users as UsersIcon, X } from 'lucide-react';
 import { adminApi, errorText, type AdminUserRow } from '@/lib/api';
 import { useApi, useDebounced } from '@/lib/hooks';
 import { useAuth } from '@/lib/auth';
@@ -16,7 +16,19 @@ function UserDrawer({ id, onClose, onChanged }: { id: string; onClose: () => voi
   const [reason, setReason] = useState('');
   const [newRole, setNewRole] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmName, setConfirmName] = useState('');
   const self = me?.user.id === id;
+
+  const remove = async () => {
+    try {
+      const r = await adminApi.deleteUser(id);
+      toast(`${r.username}'s account and all their data were deleted.`);
+      onChanged();
+      onClose();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  };
 
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
@@ -98,6 +110,26 @@ function UserDrawer({ id, onClose, onChanged }: { id: string; onClose: () => voi
                   {can('sessions:revoke_any') && (
                     <ConfirmButton label={<><LogOut className="h-3.5 w-3.5" /> Sign out everywhere</>} confirm="Sign this person out of every device?" onConfirm={() => act(() => adminApi.signOutUser(id), 'Signed out of all devices.')} />
                   )}
+                </div>
+              </Panel>
+            )}
+
+            {can('users:update_status') && !self && (
+              <Panel title="Delete account">
+                <p className="text-sm text-ink-muted">
+                  Deletes this account for good: sign-in methods, profile and picture, settings, devices, watch progress and history, and content access. It can’t be undone. Episodes or files this person uploaded stay. The admin log keeps a record.
+                </p>
+                <Field label={`Type ${d.user.username} to confirm`}>
+                  <input className="input" value={confirmName} onChange={(e) => setConfirmName(e.target.value)} placeholder={d.user.username} autoComplete="off" />
+                </Field>
+                <div className="mt-3">
+                  <ConfirmButton
+                    danger
+                    disabled={confirmName.trim() !== d.user.username}
+                    label={<><Trash2 className="h-3.5 w-3.5" /> Delete account forever</>}
+                    confirm={`Delete ${d.user.username}${d.user.email ? ` (${d.user.email})` : ''} and everything tied to it? This can’t be undone.`}
+                    onConfirm={remove}
+                  />
                 </div>
               </Panel>
             )}

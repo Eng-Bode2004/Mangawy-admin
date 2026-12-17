@@ -357,6 +357,8 @@ export const adminApi = {
   user: (id: string) => session.call<AdminUserDetail>('GET', `/admin/users/${id}`),
   userSessions: (id: string) => session.call<{ items: SessionDto[] }>('GET', `/admin/users/${id}/sessions`),
   setStatus: (id: string, status: 'ACTIVE' | 'SUSPENDED' | 'BANNED', reason?: string) => session.call('PATCH', `/admin/users/${id}/status`, { status, reason }),
+  /** Deletes the account and everything tied to it, for good. */
+  deleteUser: (id: string) => session.call<{ deleted: boolean; username: string }>('DELETE', `/admin/users/${id}`),
   signOutUser: (id: string) => session.call<{ signedOutDevices: number }>('POST', `/admin/users/${id}/sessions/revoke`),
   grantRole: (id: string, role: string, expiresAt?: string) => session.call('POST', `/admin/users/${id}/roles`, { role, expiresAt }),
   revokeRole: (id: string, role: string) => session.call('DELETE', `/admin/users/${id}/roles/${role}`),
