@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import QRCode from 'qrcode';
-import { Construction, Flag, Globe, KeyRound, MonitorSmartphone, ShieldCheck, ShieldOff } from 'lucide-react';
+import { Construction, Flag, Globe, KeyRound, MonitorSmartphone, Network, Plus, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
 import { useLocal } from '@/lib/hooks';
 import { SAMPLE } from '@/lib/sample';
-import { errorText, meApi } from '@/lib/api';
+import { adminApi, errorText, meApi } from '@/lib/api';
 import { useApi } from '@/lib/hooks';
 import { CodeInput, ConfirmButton, ErrorBox, Field, Loading, PageHeader, Panel, Progress, SampleNotice, Spinner, StatusBadge, Tabs, Toggle, cn, fmt, useToast } from '@/components/ui';
 
@@ -252,13 +252,139 @@ function Platform() {
   );
 }
 
+const IP_RULE = /^(\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?|[0-9a-fA-F:]*:[0-9a-fA-F:.]*)$/;
+const looksInternal = (ip: string) => /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd][0-9a-f]{2}:)/i.test(ip);
+
+function IpAllowlistPanel() {
+  const toast = useToast();
+  const { data, error, loading, reload } = useApi(adminApi.ipAllowlist);
+  const [draft, setDraft] = useState<{ value: string; label: string }[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  if (loading) return <Loading />;
+  if (error || !data) return <ErrorBox message={error ?? 'Could not load the IP allow-list.'} onRetry={reload} />;
+
+  const saved = data.items.map((i) => ({ value: i.value, label: i.label ?? '' }));
+  const rows = draft ?? saved;
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
+  const set = (next: { value: string; label: string }[]) => setDraft(next);
+  const you = data.yourIp;
+  const youListed = !!you && rows.some((r) => r.value.trim() === you);
+  // Empty rows are just skipped when saving.
+  const filled = rows.filter((r) => r.value.trim());
+  const bad = rows.findIndex((r) => r.value.trim() && !IP_RULE.test(r.value.trim()));
+
+  const save = async (list: { value: string; label: string }[]) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await adminApi.setIpAllowlist(list.map((r) => ({ value: r.value.trim(), label: r.label.trim() || null })));
+      setDraft(null);
+      await reload();
+      toast(list.length ? `Saved. The admin dashboard now only works from ${list.length} IP ${list.length === 1 ? 'address' : 'entries'}.` : 'Saved. The admin dashboard works from any IP again.');
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Panel
+      title={<span className="flex items-center gap-2"><Network className="h-4 w-4 text-cyan" /> Allowed IP addresses</span>}
+      subtitle="When this list has entries, the admin dashboard (sign-in and every admin action) only works from these IP addresses. Leave it empty to allow any IP."
+    >
+      <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-line/60 bg-white/[0.02] p-3 text-sm">
+        <span className="text-ink-dim">Your IP right now:</span>
+        <span className="font-mono text-ink">{you ?? 'unknown'}</span>
+        <StatusBadge status={data.items.length ? 'ON' : 'OFF'} />
+        {you && !youListed && (
+          <button className="btn-ghost btn-sm" onClick={() => set([...rows, { value: you, label: 'This computer' }])}>
+            <Plus className="h-4 w-4" /> Add my IP
+          </button>
+        )}
+      </div>
+
+      {data.switchedOff && (
+        <p className="mb-4 rounded-xl border border-amber/40 bg-amber/[0.06] p-3 text-sm text-amber">
+          ADMIN_IP_ALLOWLIST_OFF is set on the backend, so this list is saved but not enforced. Remove that variable to turn the list back on.
+        </p>
+      )}
+      {you && looksInternal(you) && (
+        <p className="mb-4 rounded-xl border border-amber/40 bg-amber/[0.06] p-3 text-sm text-amber">
+          {you} is an internal address, not your real internet IP. The backend is behind a proxy: set TRUST_PROXY=1 in the backend's environment variables and redeploy before you rely on this list.
+        </p>
+      )}
+
+      {rows.length === 0 ? (
+        <p className="mb-4 text-sm text-ink-muted">No addresses yet. The admin dashboard works from any IP.</p>
+      ) : (
+        <ul className="mb-4 space-y-2">
+          {rows.map((r, i) => (
+            <li key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
+              <input
+                className={cn('input font-mono', !IP_RULE.test(r.value.trim()) && r.value && 'border-rose/60')}
+                value={r.value}
+                placeholder="41.33.12.7 or 41.33.12.0/24"
+                aria-label="IP address"
+                onChange={(e) => set(rows.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))}
+              />
+              <input
+                className="input"
+                value={r.label}
+                placeholder="Label (optional), e.g. Office"
+                aria-label="Label"
+                maxLength={80}
+                onChange={(e) => set(rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))}
+              />
+              <button className="btn-ghost btn-sm justify-center" aria-label="Remove" onClick={() => set(rows.filter((_, j) => j !== i))}>
+                <Trash2 className="h-4 w-4" />
+              </button>
+              {r.value.trim() === you && <span className="-mt-1 text-xs text-mint sm:col-span-3">This is your current IP.</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button className="btn-ghost btn-sm" onClick={() => set([...rows, { value: '', label: '' }])}>
+          <Plus className="h-4 w-4" /> Add IP address
+        </button>
+        <button className="btn-primary btn-sm" disabled={busy || !dirty || bad !== -1} onClick={() => void save(filled)}>
+          {busy && <Spinner />} Save list
+        </button>
+        {dirty && <button className="btn-ghost btn-sm" disabled={busy} onClick={() => { setDraft(null); setErr(null); }}>Undo changes</button>}
+        {data.items.length > 0 && (
+          <ConfirmButton
+            danger
+            label="Allow any IP"
+            confirm="Remove every address, so the admin dashboard works from any IP again?"
+            onConfirm={() => save([])}
+          />
+        )}
+      </div>
+      {filled.length > 0 && you && !youListed && (
+        <p className="mt-3 text-sm text-amber">Your current IP ({you}) is not in the list. Saving would lock you out, so Mangawy will refuse it until you add your IP.</p>
+      )}
+      {bad !== -1 && <p className="mt-3 text-sm text-rose">Row {bad + 1} is not an IP address. Use e.g. 41.33.12.7, 41.33.12.0/24 or an IPv6 address.</p>}
+      {err && <p role="alert" className="mt-3 text-sm text-rose">{err}</p>}
+      <p className="mt-4 text-xs text-ink-dim">
+        Locked out? Set ADMIN_IP_ALLOWLIST_OFF=true in the backend's environment variables and redeploy, sign in, fix the list, then remove the variable.
+      </p>
+    </Panel>
+  );
+}
+
 export default function Settings() {
-  const [tab, setTab] = useState<'account' | 'platform'>('account');
+  const [tab, setTab] = useState<'account' | 'access' | 'platform'>('account');
   return (
     <>
       <PageHeader kicker="System" title="Settings" description="Your admin account security (turn on two-factor authentication here) and platform-wide settings." />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'account', label: 'My account & 2FA' }, { id: 'platform', label: 'Platform' }]} />
-      {tab === 'account' ? (
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'account', label: 'My account & 2FA' }, { id: 'access', label: 'Admin IP access' }, { id: 'platform', label: 'Platform' }]} />
+      {tab === 'access' ? (
+        <IpAllowlistPanel />
+      ) : tab === 'account' ? (
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="lg:col-span-2"><TwoFactor /></div>
           <Password />
