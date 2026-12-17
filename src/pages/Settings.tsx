@@ -312,9 +312,25 @@ function IpAllowlistPanel() {
         </p>
       )}
       {you && looksInternal(you) && (
-        <p className="mb-4 rounded-xl border border-amber/40 bg-amber/[0.06] p-3 text-sm text-amber">
-          {you} is an internal address, not your real internet IP. The backend is behind a proxy: set TRUST_PROXY=1 in the backend's environment variables and redeploy before you rely on this list.
-        </p>
+        <div className="mb-4 rounded-xl border border-amber/40 bg-amber/[0.06] p-3 text-sm text-amber">
+          <p>
+            {you} is an internal address, not your real internet IP. The backend is behind a proxy: set TRUST_PROXY=1 in the backend's environment variables and redeploy before you rely on this list.
+          </p>
+          {data.network && (
+            <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1 font-mono text-xs text-ink-muted sm:grid-cols-[auto_1fr]">
+              <dt className="text-ink-dim">TRUST_PROXY (as the backend reads it)</dt>
+              <dd className="break-all">{JSON.stringify(data.network.trustProxy)}</dd>
+              <dt className="text-ink-dim">connection from</dt>
+              <dd className="break-all">{data.network.socketIp ?? '—'}</dd>
+              {Object.entries(data.network.headers).map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt className="text-ink-dim">{k}</dt>
+                  <dd className="break-all">{v ?? '— (not sent)'}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
       )}
 
       {rows.length === 0 ? (

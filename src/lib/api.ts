@@ -350,6 +350,12 @@ export interface IpAllowlist {
   yourIp: string | null;
   /** ADMIN_IP_ALLOWLIST_OFF is set on the backend: the list is saved but not enforced. */
   switchedOff: boolean;
+  /** What the backend received about this browser's address (older backends leave it out). */
+  network?: {
+    trustProxy: number | boolean | string;
+    socketIp: string | null;
+    headers: Record<string, string | null>;
+  };
 }
 
 export const meApi = {
