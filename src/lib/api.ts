@@ -160,6 +160,29 @@ export type LoginStep =
 /** Binary request bodies (upload chunks, subtitle files) are sent as-is. */
 const isRaw = (b: unknown): b is Blob | ArrayBuffer | Uint8Array => b instanceof Blob || b instanceof ArrayBuffer || b instanceof Uint8Array;
 
+/**
+ * Admin IP allow-list: once the backend says this network may not use the
+ * dashboard, the whole app switches to the blocked screen (see App.tsx).
+ */
+type GateListener = (blockedIp: string | null | undefined) => void;
+export const ipGate = {
+  /** undefined = not blocked; string/null = blocked (the IP the backend saw, if any). */
+  blockedIp: undefined as string | null | undefined,
+  listeners: new Set<GateListener>(),
+  block(ip: string | null) {
+    this.blockedIp = ip;
+    for (const l of this.listeners) l(ip);
+  },
+  reset() {
+    this.blockedIp = undefined;
+    for (const l of this.listeners) l(undefined);
+  },
+  subscribe(fn: GateListener) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  },
+};
+
 async function request<T>(method: string, path: string, body?: unknown, token?: string, extra: { headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<T> {
   let res: Response;
   try {
@@ -190,6 +213,7 @@ async function request<T>(method: string, path: string, body?: unknown, token?: 
       throw new ApiError(0, 'NETWORK', `The Mangawy API at ${API_TARGET} isn’t responding (${res.status}). Check that the backend is running.`);
     }
     const e = json?.error ?? {};
+    if (res.status === 403 && e.details?.reason === 'ADMIN_IP_NOT_ALLOWED') ipGate.block(e.details.ip ?? null);
     throw new ApiError(res.status, e.code ?? `HTTP_${res.status}`, e.message ?? `Request failed (${res.status}).`, e.field, e.details);
   }
   return json as T;
@@ -312,6 +336,8 @@ export const session = new AdminSession();
 // ── Endpoints ───────────────────────────────────────────────────────────
 
 export const authApi = {
+  /** 200 when this network may use the admin dashboard; 403 ADMIN_IP_NOT_ALLOWED otherwise. */
+  access: () => request<{ allowed: boolean; ip: string | null }>('GET', '/admin/auth/access'),
   login: (email: string, password: string) => request<LoginStep>('POST', '/admin/auth/login', { email, password }),
   verifyCode: (challengeToken: string, code: string) => request<LoginStep>('POST', '/admin/auth/verify-code', { challengeToken, code }),
   verifyTotp: (challengeToken: string, code: string) => request<LoginStep>('POST', '/admin/auth/verify-2fa', { challengeToken, code }),

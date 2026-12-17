@@ -1,9 +1,10 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { useAuth } from './lib/auth';
+import { useAuth, useIpGate } from './lib/auth';
 import { Shell } from './components/Shell';
 import { Loading } from './components/ui';
 import Login from './pages/Login';
+import Blocked from './pages/Blocked';
 
 const Overview = lazy(() => import('./pages/Overview'));
 const Users = lazy(() => import('./pages/Users'));
@@ -26,6 +27,10 @@ const Analytics = lazy(() => import('./pages/sample/Analytics'));
 
 export default function App() {
   const { me, ready } = useAuth();
+  const gate = useIpGate();
+  // Nothing (not even the sign-in page) shows until the backend says this network may use the admin.
+  if (gate.status === 'checking') return <Loading label="Checking access" />;
+  if (gate.status === 'blocked') return <Blocked ip={gate.ip} onRetry={() => void gate.recheck()} />;
   if (!ready) return <Loading label="Restoring session" />;
   if (!me) return <Login />;
   return (
