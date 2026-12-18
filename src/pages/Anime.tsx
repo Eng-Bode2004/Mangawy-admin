@@ -2,11 +2,16 @@
 // its metadata and cast, and for each episode or movie: upload the video or
 // add a direct link, or an embed player page (its own player).
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
-import { CheckCircle2, ChevronLeft, ChevronRight, Clapperboard, ExternalLink, Film, Link2, MonitorPlay, Search, Sparkles, Trash2, Tv, Upload, Users, X } from 'lucide-react';
 import { catalogApi, errorText, type CatalogDetail, type CatalogEpisode, type CatalogQuery, type CatalogRow, type TitleKind } from '@/lib/api';
 import { useApi, useDebounced } from '@/lib/hooks';
 import { SUB_EXT, VIDEO_EXT, uploader, type UploadItem } from '@/lib/uploader';
 import { ConfirmButton, Drawer, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Panel, Progress, StatCard, StatusBadge, Tabs, Toggle, cn, fmt, useToast } from '@/components/ui';
+
+/////////////////////////////------------------------------New Feature { Reset } ---------------------------
+// Old Version import { CheckCircle2, ChevronLeft, ChevronRight, Clapperboard, ExternalLink, Film, Link2, MonitorPlay, Search, Sparkles, Trash2, Tv, Upload, Users, X } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Clapperboard, ExternalLink, Film, Link2, MonitorPlay, RotateCcw, Search, Sparkles, Trash2, Tv, Upload, Users, X } from 'lucide-react';
+//----------------------------------------------------------------------------------------------------------------------
+
 
 const KIND_LABEL: Record<string, string> = { series: 'Series', movie: 'Movie', music: 'Music', other: 'Music' };
 const STATE_LABEL: Record<CatalogEpisode['videoState'], string> = { READY: 'Ready', PROCESSING: 'Processing', FAILED: 'Failed', NEEDS_REVIEW: 'Needs review', MISSING_VIDEO: 'No video' };
@@ -358,6 +363,7 @@ function TitleHeader({ d, onPublished }: { d: CatalogDetail; onPublished: (v: bo
   );
 }
 
+//-------------------------------------------New Feature { Reset }-------------------------------------
 function Episodes({ d, onChanged }: { d: CatalogDetail; onChanged: () => void }) {
   const [linkFor, setLinkFor] = useState<{ episode: CatalogEpisode; mode: 'link' | 'embed' } | null>(null);
   const [season, setSeason] = useState(0);
@@ -365,12 +371,43 @@ function Episodes({ d, onChanged }: { d: CatalogDetail; onChanged: () => void })
   const all = seasons.flatMap((s) => s.episodes);
   const ready = all.filter((e) => e.videoState === 'READY').length;
   const current = seasons[Math.min(season, seasons.length - 1)];
+  const linkCount = all.reduce((n, e) => n + e.assets.filter((a) => a.source !== 'UPLOAD').length, 0);
+  const toast = useToast();
+
+  const reset = async () => {
+    try {
+      const out = await catalogApi.resetLinks(d.anime._id);
+      toast(`Removed ${out.removedAssets} link(s) across ${out.episodes} episode(s).`);
+      onChanged();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  };
+
   return (
       <Panel
           title={d.kind === 'movie' ? 'Movie video' : 'Episodes'}
           subtitle={`${ready} of ${all.length} ${d.kind === 'movie' ? 'ready' : 'episodes ready'} · upload a video file, add a direct link (HLS .m3u8, DASH .mpd or .mp4) or an embed player page`}
           bodyClass="p-0"
       >
+        <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-2">
+          <span className="text-xs text-ink-dim">
+            {linkCount > 0 ? `${linkCount} link/embed source(s) attached` : 'No links or embeds attached'}
+          </span>
+          {linkCount > 0 && (
+              <ConfirmButton
+                  label={
+                    <span className="inline-flex items-center gap-1.5">
+                      <RotateCcw className="h-3.5 w-3.5" /> Reset all links
+                    </span>
+                  }
+                  danger
+                  className="btn-ghost btn-sm text-rose hover:text-rose"
+                  confirm="This permanently deletes every link and embed added to this title, so you can re-add them from scratch. Uploaded video files are kept. Continue?"
+                  onConfirm={reset}
+              />
+          )}
+        </div>
         {seasons.length > 1 && (
             <div className="flex gap-1 overflow-x-auto border-b border-line/70 px-4 py-2">
               {seasons.map((s, i) => (
@@ -393,6 +430,44 @@ function Episodes({ d, onChanged }: { d: CatalogDetail; onChanged: () => void })
       </Panel>
   );
 }
+
+
+//                                  Old Version
+// function Episodes({ d, onChanged }: { d: CatalogDetail; onChanged: () => void }) {
+//   const [linkFor, setLinkFor] = useState<{ episode: CatalogEpisode; mode: 'link' | 'embed' } | null>(null);
+//   const [season, setSeason] = useState(0);
+//   const seasons = d.seasons.filter((s) => s.episodes.length);
+//   const all = seasons.flatMap((s) => s.episodes);
+//   const ready = all.filter((e) => e.videoState === 'READY').length;
+//   const current = seasons[Math.min(season, seasons.length - 1)];
+//   return (
+//       <Panel
+//           title={d.kind === 'movie' ? 'Movie video' : 'Episodes'}
+//           subtitle={`${ready} of ${all.length} ${d.kind === 'movie' ? 'ready' : 'episodes ready'} · upload a video file, add a direct link (HLS .m3u8, DASH .mpd or .mp4) or an embed player page`}
+//           bodyClass="p-0"
+//       >
+//         {seasons.length > 1 && (
+//             <div className="flex gap-1 overflow-x-auto border-b border-line/70 px-4 py-2">
+//               {seasons.map((s, i) => (
+//                   <button key={s._id} type="button" onClick={() => setSeason(i)} className={cn('chip', i === season && 'border-cyan/50 text-cyan')}>
+//                     {s.title || `Season ${s.season_number}`}
+//                   </button>
+//               ))}
+//             </div>
+//         )}
+//         {!current ? (
+//             <Empty icon={<Tv className="h-5 w-5" />} title="No episodes yet" hint="AniList has not listed episodes for this title yet. They are added automatically as they are announced." />
+//         ) : (
+//             <ul className="divide-y divide-line/60">
+//               {current.episodes.map((e) => (
+//                   <EpisodeRow key={e._id} e={e} movie={d.kind === 'movie'} onLink={(mode) => setLinkFor({ episode: e, mode })} onChanged={onChanged} />
+//               ))}
+//             </ul>
+//         )}
+//         {linkFor && <LinkModal episode={linkFor.episode} mode={linkFor.mode} title={d.anime.title} onClose={() => setLinkFor(null)} onDone={onChanged} />}
+//       </Panel>
+//   );
+// }
 
 function EpisodeRow({ e, movie, onLink, onChanged }: { e: CatalogEpisode; movie: boolean; onLink: (mode: 'link' | 'embed') => void; onChanged: () => void }) {
   const uploads = useUploads();

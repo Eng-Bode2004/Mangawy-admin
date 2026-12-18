@@ -697,6 +697,11 @@ export const catalogApi = {
       session.call<{ jobId: string }>('POST', `/admin/catalog/episodes/${episodeId}/import-stream`, body),
   importStreamStatus: (jobId: string) => session.call<ImportStreamJob>('GET', `/admin/catalog/import-stream/${jobId}`),
   cancelImportStream: (jobId: string) => session.call<{ cancelled: boolean }>('DELETE', `/admin/catalog/import-stream/${jobId}`),
+  // -------------------------------------New Feature { Reset }---------------------
+  resetLinks: (animeId: string) =>
+      session.call<{ removedAssets: number; removedProviders: number; episodes: number }>(
+          'POST', `/admin/catalog/anime/${animeId}/reset-links`,
+      ),
 };
 
 export const errorText = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : 'Something went wrong.');
