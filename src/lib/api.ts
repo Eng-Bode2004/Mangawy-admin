@@ -672,6 +672,20 @@ export interface CatalogDetail {
 }
 export interface LinkResult { assetId: string; protocol: string; source: { id: string; name: string; host: string }; playable: boolean; problem: string | null }
 
+export interface ImportStreamJob {
+  id: string;
+  episodeId: string;
+  url: string | null;
+  s3Key: string | null;
+  languageCode: string;
+  status: 'QUEUED' | 'DOWNLOADING' | 'INGESTING' | 'DONE' | 'FAILED';
+  progress: number;
+  message: string | null;
+  error: string | null;
+  result: { assetIds: string[]; protocols: string[]; mediaAssetId: string | null } | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
 export const catalogApi = {
   list: (q: CatalogQuery) => session.call<CatalogList>('GET', `/admin/catalog/anime${qs({ ...q })}`),
   detail: (id: string) => session.call<CatalogDetail>('GET', `/admin/catalog/anime/${id}`),
@@ -679,6 +693,10 @@ export const catalogApi = {
   addLink: (episodeId: string, body: { url: string; languageCode: string; confirmRights?: boolean; rightsReference?: string }) => session.call<LinkResult>('POST', `/admin/catalog/episodes/${episodeId}/links`, body),
   addEmbed: (episodeId: string, body: { url: string; languageCode: string; confirmRights?: boolean; rightsReference?: string }) => session.call<LinkResult>('POST', `/admin/catalog/episodes/${episodeId}/embeds`, body),
   removeLink: (assetId: string) => session.call('DELETE', `/admin/catalog/links/${assetId}`),
+  importStream: (episodeId: string, body: { url?: string; s3Key?: string; languageCode: string; headers?: Record<string, string>; protocols?: ('HLS' | 'DASH' | 'MP4')[] }) =>
+      session.call<{ jobId: string }>('POST', `/admin/catalog/episodes/${episodeId}/import-stream`, body),
+  importStreamStatus: (jobId: string) => session.call<ImportStreamJob>('GET', `/admin/catalog/import-stream/${jobId}`),
+  cancelImportStream: (jobId: string) => session.call<{ cancelled: boolean }>('DELETE', `/admin/catalog/import-stream/${jobId}`),
 };
 
 export const errorText = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : 'Something went wrong.');

@@ -101,7 +101,6 @@ export default function Anime() {
               <option value="RELEASING">Airing</option>
               <option value="FINISHED">Finished</option>
               <option value="NOT_YET_RELEASED">Upcoming</option>
-              <option value="HIATUS">Hiatus</option>
               <option value="CANCELLED">Cancelled</option>
             </select>
             <input className="input w-24" placeholder="Year" inputMode="numeric" maxLength={4} value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, ''))} aria-label="Year" />
@@ -241,14 +240,24 @@ function TitleDrawer({ id, onClose, onChanged }: { id: string; onClose: () => vo
     onChanged();
   };
 
+  // An upload moving on (sent, ready, failed…) changes what the server says about its episode.
+  const uploadStates = d?.seasons.flatMap((s) => s.episodes.flatMap((e) => uploads.forEpisode(e._id).map((u) => `${u.key}=${u.state}:${u.upload?.status ?? ''}`))).join('|');
+  const seenStates = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (uploadStates === undefined) return;
+    if (seenStates.current !== undefined && seenStates.current !== uploadStates) refresh();
+    seenStates.current = uploadStates;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uploadStates]);
+
   return (
       <Drawer open onClose={onClose} wide title={d ? d.anime.title : 'Loading…'}>
-        {detail.error ? (
-            <ErrorBox message={detail.error} onRetry={detail.reload} />
-        ) : !d ? (
-            <Loading />
+        {!d ? (
+            detail.error ? <ErrorBox message={detail.error} onRetry={detail.reload} /> : <Loading />
         ) : (
             <div className="space-y-5">
+              {/* A failed background refresh keeps the page (and any open form) in place. */}
+              {detail.error && <ErrorBox message={detail.error} onRetry={detail.reload} />}
               <TitleHeader d={d} onPublished={async (v) => {
                 try {
                   await catalogApi.setPublished(d.anime._id, v);
@@ -318,7 +327,7 @@ function TitleHeader({ d, onPublished }: { d: CatalogDetail; onPublished: (v: bo
           </div>
         </div>
         <div className="space-y-3 border-t border-line/70 p-4">
-          {d.genres.length > 0 && (
+          {d.genres.length + a.tags.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {d.genres.map((g) => (
                     <span key={g} className="chip border-cyan/30 text-cyan">
@@ -389,7 +398,6 @@ function EpisodeRow({ e, movie, onLink, onChanged }: { e: CatalogEpisode; movie:
   const uploads = useUploads();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
-  const [replace, setReplace] = useState(false);
   const mine = uploads.forEpisode(e._id).filter((u) => u.state !== 'cancelled');
   const live = mine.at(-1);
   const hasVideo = e.assets.some((a) => a.is_active);
@@ -402,7 +410,7 @@ function EpisodeRow({ e, movie, onLink, onChanged }: { e: CatalogEpisode; movie:
       return;
     }
     try {
-      uploader.addForEpisode(e._id, video, list.filter((f) => SUB_EXT.includes(ext(f.name))), replace || hasVideo);
+      uploader.addForEpisode(e._id, video, list.filter((f) => SUB_EXT.includes(ext(f.name))), hasVideo);
       toast(`Uploading ${video.name}`, 'info');
     } catch (err) {
       toast(errorText(err), 'error');
@@ -472,11 +480,6 @@ function EpisodeRow({ e, movie, onLink, onChanged }: { e: CatalogEpisode; movie:
               ))}
             </ul>
         )}
-        {hasVideo && !live && (
-            <label className="mt-2 flex items-center gap-2 pl-[3.75rem] text-[11px] text-ink-dim">
-              <input type="checkbox" checked={replace} onChange={(ev) => setReplace(ev.target.checked)} /> A new upload replaces the current video
-            </label>
-        )}
       </li>
   );
 }
@@ -515,6 +518,7 @@ function UploadLine({ item }: { item: UploadItem }) {
           )}
         </div>
         {item.state !== 'sent' && item.state !== 'error' && <Progress value={pct} />}
+        {item.error && item.state !== 'error' && <p className="text-[11px] text-rose">{item.error}</p>}
       </div>
   );
 }
