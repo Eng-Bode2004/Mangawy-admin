@@ -492,6 +492,8 @@ export interface ImportOverview {
   jobs: { byStatus: Record<string, number>; byType: Record<string, Record<string, number>>; worker: { running: boolean; active?: { id: string; type: string }[] } };
   rights: { providerId: string; providerName: string; active: boolean; agreement: { reference: string; territories: string[]; expiresAt: string; verifiedAt: string } | null };
   limits: { maxFileBytes: number; chunkBytes: number; protocols: string[] };
+  /** Can the server store a video right now? (missing on older backends) */
+  storage?: { ok: boolean; path: string; usingFallback: boolean; bucket: boolean; message: string | null };
 }
 export interface SyncStatus {
   scheduleEnabled: boolean;

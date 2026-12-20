@@ -53,12 +53,15 @@ export function RecentUploads({ overview, refreshKey, onOpen }: { overview: Retu
         <div className="flex flex-wrap gap-2 text-xs">
           <span className={cn('chip', o.rights.active ? 'border-mint/40 text-mint' : 'border-amber/40 text-amber')}>{o.rights.active ? 'Streaming rights confirmed' : 'Streaming rights not confirmed'}</span>
           <span className={cn('chip', o.jobs.worker.running ? 'border-mint/40 text-mint' : 'border-rose/40 text-rose')}>{o.jobs.worker.running ? 'Video processing running' : 'Video processing stopped: uploads will wait'}</span>
+          {o.storage && <span className={cn('chip', o.storage.ok ? 'border-mint/40 text-mint' : 'border-rose/40 text-rose')}>{!o.storage.ok ? 'The server cannot store videos' : o.storage.bucket ? 'Videos kept in object storage' : 'Videos kept on the server’s disk'}</span>}
           <span className="chip">{fmt.num(o.uploads.ready)} ready</span>
           <span className="chip">{fmt.num(o.uploads.pending)} in progress</span>
           <span className={cn('chip', o.uploads.failed > 0 && 'border-rose/40 text-rose')}>{fmt.num(o.uploads.failed)} failed</span>
           {o.uploads.needsReview > 0 && <span className="chip border-amber/40 text-amber">{fmt.num(o.uploads.needsReview)} waiting for review</span>}
         </div>
       )}
+      {o?.storage && !o.storage.ok && <p className="mt-3 break-words text-sm text-rose">{o.storage.message}</p>}
+      {o?.storage?.ok && o.storage.usingFallback && <p className="mt-3 break-words text-sm text-amber">Uploads work, but in a temporary folder: {o.storage.message}.{!o.storage.bucket && ' Uploaded videos are lost when the server restarts. Set up object storage (STORAGE_…) or a volume at MEDIA_ROOT.'}</p>}
       {list.data && !items.length && <p className="mt-3 text-sm text-ink-muted">No video has reached the server yet. Open a title below and press “Upload video”.</p>}
       {items.length > 0 && (
         <ul className="mt-3 divide-y divide-line/60">
