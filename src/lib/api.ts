@@ -493,7 +493,7 @@ export interface ImportOverview {
   rights: { providerId: string; providerName: string; active: boolean; agreement: { reference: string; territories: string[]; expiresAt: string; verifiedAt: string } | null };
   limits: { maxFileBytes: number; chunkBytes: number; protocols: string[] };
   /** Can the server store a video right now? (missing on older backends) */
-  storage?: { ok: boolean; path: string; usingFallback: boolean; bucket: boolean; message: string | null };
+  storage?: { ok: boolean; path: string; usingFallback: boolean; bucket: boolean; message: string | null; freeBytes?: number };
 }
 export interface SyncStatus {
   scheduleEnabled: boolean;

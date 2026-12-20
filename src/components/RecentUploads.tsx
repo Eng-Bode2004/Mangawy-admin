@@ -9,6 +9,8 @@ import { useApi } from '@/lib/hooks';
 import { DeleteVideoButton } from '@/components/DeleteVideoButton';
 import { ErrorBox, Panel, StatusBadge, cn, fmt } from '@/components/ui';
 
+const space = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${Math.floor(n / 1024 ** 2)} MB`);
+
 const WORKING: UploadDto['status'][] = ['UPLOADING', 'UPLOADED', 'INSPECTING', 'QUEUED', 'PROCESSING'];
 
 /** `refreshKey` changes when an upload on this page moves on. */
@@ -60,6 +62,12 @@ export function RecentUploads({ overview, refreshKey, onOpen, onDeleted }: { ove
           <span className={cn('chip', o.uploads.failed > 0 && 'border-rose/40 text-rose')}>{fmt.num(o.uploads.failed)} failed</span>
           {o.uploads.needsReview > 0 && <span className="chip border-amber/40 text-amber">{fmt.num(o.uploads.needsReview)} waiting for review</span>}
         </div>
+      )}
+      {o?.storage?.ok && o.storage.freeBytes !== undefined && (
+        <p className={cn('mt-3 break-words text-xs', o.storage.freeBytes < 2 * 1024 ** 3 ? 'text-amber' : 'text-ink-dim')}>
+          Space for converting videos on the server: {space(o.storage.freeBytes)} free in {o.storage.path}.
+          {o.storage.freeBytes < 2 * 1024 ** 3 && ` Videos are converted there before they move to ${o.storage.bucket ? 'your storage' : 'their folder'}, so a video needs about twice its size free. Give the backend more disk in Thalmet (a volume) and set MEDIA_ROOT to it.`}
+        </p>
       )}
       {o?.storage && !o.storage.ok && <p className="mt-3 break-words text-sm text-rose">{o.storage.message}</p>}
       {o?.storage?.ok && o.storage.usingFallback && <p className="mt-3 break-words text-sm text-amber">Uploads work, but in a temporary folder: {o.storage.message}.{!o.storage.bucket && ' Uploaded videos are lost when the server restarts. Set up object storage (STORAGE_…) or a volume at MEDIA_ROOT.'}</p>}
