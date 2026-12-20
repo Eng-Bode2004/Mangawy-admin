@@ -13,6 +13,27 @@ const space = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB
 
 const WORKING: UploadDto['status'][] = ['UPLOADING', 'UPLOADED', 'INSPECTING', 'QUEUED', 'PROCESSING'];
 
+/** "1 h 12 min", "6 min", "40 s" between two times. */
+function span(from: string | null | undefined, to: string | null | undefined) {
+  if (!from || !to) return null;
+  const s = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+/** How long each step took, so a slow one can be spotted. */
+function timings(u: UploadDto) {
+  const sent = span(u.createdAt, u.uploadedAt);
+  const sending = u.source === 'MEGA' ? 'Download from MEGA' : 'Upload';
+  if (u.status === 'READY') {
+    const parts = [sent && `${sending} ${sent}`, span(u.uploadedAt, u.processingStartedAt) && `checks ${span(u.uploadedAt, u.processingStartedAt)}`, span(u.processingStartedAt, u.completedAt) && `conversion ${span(u.processingStartedAt, u.completedAt)}`];
+    return parts.filter(Boolean).join(' · ') || null;
+  }
+  if (u.status === 'PROCESSING' && u.processingStartedAt) return `${sent ? `${sending} took ${sent} · ` : ''}converting for ${span(u.processingStartedAt, new Date().toISOString())}`;
+  return null;
+}
+
 /** `refreshKey` changes when an upload on this page moves on. */
 export function RecentUploads({ overview, refreshKey, onOpen, onDeleted }: { overview: ReturnType<typeof useApi<ImportOverview>>; refreshKey: string; onOpen: (animeId: string) => void; onDeleted: () => void }) {
   const list = useApi(() => importApi.uploads({ limit: 5 }), [refreshKey]);
@@ -103,6 +124,7 @@ export function RecentUploads({ overview, refreshKey, onOpen, onDeleted }: { ove
                   />
                 )}
               </div>
+              {timings(u) && <p className="mt-1 text-xs text-ink-dim">{timings(u)}</p>}
               {u.error && <p className={cn('mt-1 break-words text-xs', u.status === 'FAILED' ? 'text-rose' : 'text-amber')}>{u.error.slice(0, 400)}</p>}
             </li>
           ))}

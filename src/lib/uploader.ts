@@ -11,7 +11,8 @@ import { ApiError, errorText, importApi, type UploadDto } from './api';
 export const VIDEO_EXT = ['mkv', 'mp4', 'm4v', 'mov', 'webm', 'avi', 'ts', 'm2ts', 'mts', 'wmv', 'flv', 'mpg', 'mpeg', 'ogv'];
 export const SUB_EXT = ['srt', 'vtt', 'ass', 'ssa'];
 const FILES_AT_ONCE = 2;
-const CHUNKS_AT_ONCE = 3;
+// Each chunk waits for the server to store it; more at once keeps the line busy.
+const CHUNKS_AT_ONCE = 6;
 
 export type ItemState = 'waiting' | 'starting' | 'uploading' | 'finishing' | 'sent' | 'error' | 'cancelled';
 

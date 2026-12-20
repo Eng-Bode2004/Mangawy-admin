@@ -547,6 +547,9 @@ export interface UploadDto {
   episodeTitle: string | null;
   createdAt: string;
   updatedAt: string;
+  /** The whole file had arrived / conversion began (missing on older backends). */
+  uploadedAt?: string | null;
+  processingStartedAt?: string | null;
   completedAt: string | null;
 }
 export interface MissingRow { animeId: string; title: string; format: string | null; seasonYear: number | null; status: string | null; episodes: number; ready: number; missing: number; missingNumbers: string }
