@@ -2,6 +2,7 @@
 // its metadata and cast, and for each episode or movie: upload the video or
 // add a direct link, or an embed player page (its own player).
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { DeleteVideoButton } from '@/components/DeleteVideoButton';
 import { RecentUploads } from '@/components/RecentUploads';
 import { RightsBanner } from '@/components/RightsBanner';
 import { catalogApi, errorText, importApi, type CatalogDetail, type CatalogEpisode, type CatalogQuery, type CatalogRow, type EpisodeAsset, type TitleKind } from '@/lib/api';
@@ -71,6 +72,13 @@ export default function Anime() {
   const uploadsOff = overview.data?.rights.active === false;
   const uploads = useUploads();
   const uploadsKey = uploads.items.map((u) => `${u.key}=${u.state}:${u.upload?.status ?? ''}`).join('|');
+  // Deleting a video changes the uploads box and the numbers, wherever it was done.
+  const [deletions, setDeletions] = useState(0);
+  const onDeleted = () => {
+    setDeletions((n) => n + 1);
+    overview.reload();
+    list.reload();
+  };
   const music = c ? (c.music ?? c.other ?? 0) : undefined;
 
   return (
@@ -97,7 +105,7 @@ export default function Anime() {
           <StatCard label="Watchable now" value={c ? fmt.num(c.withVideo) : '—'} icon={<CheckCircle2 className="h-4 w-4" />} accent="mint" hint={c ? `${fmt.num(c.episodesWithVideo)} episodes with video` : undefined} />
         </div>
 
-        <RecentUploads overview={overview} refreshKey={uploadsKey} onOpen={setOpenId} />
+        <RecentUploads overview={overview} refreshKey={`${uploadsKey}#${deletions}`} onOpen={setOpenId} onDeleted={onDeleted} />
 
         <Tabs
             value={kind}
@@ -189,7 +197,7 @@ export default function Anime() {
           )}
         </Panel>
 
-        {openId && <TitleDrawer id={openId} uploadsOff={uploadsOff} onRights={overview.reload} onClose={() => setOpenId(null)} onChanged={list.reload} />}
+        {openId && <TitleDrawer id={openId} uploadsOff={uploadsOff} onRights={overview.reload} onClose={() => setOpenId(null)} onChanged={list.reload} onDeleted={onDeleted} />}
       </>
   );
 }
@@ -248,7 +256,7 @@ function TitleRow({ r, onOpen }: { r: CatalogRow; onOpen: () => void }) {
 
 // ── One title ──────────────────────────────────────────────────────────
 
-function TitleDrawer({ id, uploadsOff, onRights, onClose, onChanged }: { id: string; uploadsOff: boolean; onRights: () => void; onClose: () => void; onChanged: () => void }) {
+function TitleDrawer({ id, uploadsOff, onRights, onClose, onChanged, onDeleted }: { id: string; uploadsOff: boolean; onRights: () => void; onClose: () => void; onChanged: () => void; onDeleted: () => void }) {
   const detail = useApi(() => catalogApi.detail(id), [id]);
   const d = detail.data;
   const toast = useToast();
@@ -299,7 +307,10 @@ function TitleDrawer({ id, uploadsOff, onRights, onClose, onChanged }: { id: str
                     refresh();
                   }} />
               )}
-              <Episodes d={d} onChanged={refresh} />
+              <Episodes d={d} onChanged={refresh} onDeleted={() => {
+                detail.reload();
+                onDeleted();
+              }} />
               <Cast d={d} />
             </div>
         )}
@@ -391,7 +402,7 @@ function TitleHeader({ d, onPublished }: { d: CatalogDetail; onPublished: (v: bo
 }
 
 //-------------------------------------------New Feature { Reset }-------------------------------------
-function Episodes({ d, onChanged }: { d: CatalogDetail; onChanged: () => void }) {
+function Episodes({ d, onChanged, onDeleted }: { d: CatalogDetail; onChanged: () => void; onDeleted: () => void }) {
   const [linkFor, setLinkFor] = useState<{ episode: CatalogEpisode; mode: 'link' | 'embed' } | null>(null);
   const [season, setSeason] = useState(0);
   const seasons = d.seasons.filter((s) => s.episodes.length);
@@ -449,7 +460,7 @@ function Episodes({ d, onChanged }: { d: CatalogDetail; onChanged: () => void })
         ) : (
             <ul className="divide-y divide-line/60">
               {current.episodes.map((e) => (
-                  <EpisodeRow key={e._id} e={e} movie={d.kind === 'movie'} onLink={(mode) => setLinkFor({ episode: e, mode })} onChanged={onChanged} />
+                  <EpisodeRow key={e._id} e={e} movie={d.kind === 'movie'} onLink={(mode) => setLinkFor({ episode: e, mode })} onChanged={onChanged} onDeleted={onDeleted} name={`${d.anime.title}${d.kind === 'movie' ? '' : ` · EP ${e.episode_number}`}`} />
               ))}
             </ul>
         )}
@@ -496,7 +507,7 @@ function Episodes({ d, onChanged }: { d: CatalogDetail; onChanged: () => void })
 //   );
 // }
 
-function EpisodeRow({ e, movie, onLink, onChanged }: { e: CatalogEpisode; movie: boolean; onLink: (mode: 'link' | 'embed') => void; onChanged: () => void }) {
+function EpisodeRow({ e, movie, name, onLink, onChanged, onDeleted }: { e: CatalogEpisode; movie: boolean; name: string; onLink: (mode: 'link' | 'embed') => void; onChanged: () => void; onDeleted: () => void }) {
   const uploads = useUploads();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
@@ -545,6 +556,7 @@ function EpisodeRow({ e, movie, onLink, onChanged }: { e: CatalogEpisode; movie:
           <button type="button" className="btn-ghost btn-sm" onClick={() => onLink('embed')} title="Show a partner's own player for this episode">
             <MonitorPlay className="h-3.5 w-3.5" /> Official embed
           </button>
+          {e.assets.some((a) => a.source === 'UPLOAD') && <DeleteVideoButton episodeId={e._id} name={name} onDone={onDeleted} />}
         </div>
 
         {live && <UploadLine item={live} off={e.assets.some((a) => a.source === 'UPLOAD' && a.is_active && !a.providerActive)} />}

@@ -580,6 +580,8 @@ export const importApi = {
       session.call<UploadDto>('POST', `/admin/import/uploads/${id}/assign`, body),
   retry: (id: string) => session.call<UploadDto>('POST', `/admin/import/uploads/${id}/retry`),
   cancel: (id: string) => session.call<UploadDto>('DELETE', `/admin/import/uploads/${id}`),
+  /** Deletes the uploaded video of an episode, including its files in storage. */
+  deleteVideo: (episodeId: string) => session.call<{ deletedVideos: number; freedBytes: number; otherSources: number }>('DELETE', `/admin/import/episodes/${episodeId}/video`),
   rematch: (ids?: string[]) => session.call<{ checked: number; changed: number; queued: number }>('POST', '/admin/import/uploads/rematch', { ids }),
 };
 

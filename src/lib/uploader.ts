@@ -135,6 +135,14 @@ class Uploader {
     this.pump();
   }
 
+  /** Drops an episode's finished uploads from this page (its video was deleted). */
+  forgetEpisode(episodeId: string) {
+    const gone = new Set(this.forEpisode(episodeId).filter((i) => i.state === 'sent').map((i) => i.key));
+    if (!gone.size) return;
+    this.items = this.items.filter((i) => !gone.has(i.key));
+    this.emit();
+  }
+
   clearFinished() {
     this.items = this.items.filter((i) => !['sent', 'cancelled'].includes(i.state) || (i.upload && !['READY', 'DUPLICATE', 'CANCELLED', 'FAILED'].includes(i.upload.status)));
     this.emit();

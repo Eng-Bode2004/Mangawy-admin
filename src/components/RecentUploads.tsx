@@ -6,12 +6,13 @@ import { RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { importApi, type ImportOverview, type UploadDto } from '@/lib/api';
 import { useApi } from '@/lib/hooks';
+import { DeleteVideoButton } from '@/components/DeleteVideoButton';
 import { ErrorBox, Panel, StatusBadge, cn, fmt } from '@/components/ui';
 
 const WORKING: UploadDto['status'][] = ['UPLOADING', 'UPLOADED', 'INSPECTING', 'QUEUED', 'PROCESSING'];
 
 /** `refreshKey` changes when an upload on this page moves on. */
-export function RecentUploads({ overview, refreshKey, onOpen }: { overview: ReturnType<typeof useApi<ImportOverview>>; refreshKey: string; onOpen: (animeId: string) => void }) {
+export function RecentUploads({ overview, refreshKey, onOpen, onDeleted }: { overview: ReturnType<typeof useApi<ImportOverview>>; refreshKey: string; onOpen: (animeId: string) => void; onDeleted: () => void }) {
   const list = useApi(() => importApi.uploads({ limit: 5 }), [refreshKey]);
   const items = list.data?.items ?? [];
   const working = items.some((u) => WORKING.includes(u.status));
@@ -80,6 +81,16 @@ export function RecentUploads({ overview, refreshKey, onOpen }: { overview: Retu
                 <span className="min-w-0 max-w-[18rem] truncate text-xs text-ink-dim" title={u.fileName}>{u.fileName}</span>
                 {u.status === 'UPLOADING' && <span className="text-xs text-ink-dim">{Math.round((u.bytesReceived / Math.max(1, u.sizeBytes)) * 100)}% received</span>}
                 <span className="ml-auto font-mono text-[11px] text-ink-dim">{fmt.ago(u.createdAt)}</span>
+                {u.status === 'READY' && u.match.episodeId && (
+                  <DeleteVideoButton
+                    episodeId={u.match.episodeId}
+                    name={`${u.animeTitle ?? u.fileName}${u.match.episodeNumber != null ? ` · EP ${u.match.episodeNumber}` : ''}`}
+                    onDone={() => {
+                      reload();
+                      onDeleted();
+                    }}
+                  />
+                )}
               </div>
               {u.error && <p className={cn('mt-1 break-words text-xs', u.status === 'FAILED' ? 'text-rose' : 'text-amber')}>{u.error.slice(0, 400)}</p>}
             </li>
