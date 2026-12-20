@@ -64,9 +64,11 @@ export function RecentUploads({ overview, refreshKey, onOpen, onDeleted }: { ove
         </div>
       )}
       {o?.storage?.ok && o.storage.freeBytes !== undefined && (
-        <p className={cn('mt-3 break-words text-xs', o.storage.freeBytes < 2 * 1024 ** 3 ? 'text-amber' : 'text-ink-dim')}>
-          Space for converting videos on the server: {space(o.storage.freeBytes)} free in {o.storage.path}.
-          {o.storage.freeBytes < 2 * 1024 ** 3 && ` Videos are converted there before they move to ${o.storage.bucket ? 'your storage' : 'their folder'}, so a video needs about twice its size free. Give the backend more disk in Thalmet (a volume) and set MEDIA_ROOT to it.`}
+        <p className={cn('mt-3 break-words text-xs', !o.storage.bucket && o.storage.freeBytes < 2 * 1024 ** 3 ? 'text-amber' : 'text-ink-dim')}>
+          Server disk: {space(o.storage.freeBytes)} free in {o.storage.path}.
+          {o.storage.bucket
+            ? ' Videos that do not fit there are kept in your storage while they are converted, so any size works.'
+            : o.storage.freeBytes < 2 * 1024 ** 3 && ' Videos are converted there, so a video needs about twice its size free. Connect a storage bucket (STORAGE_* settings) or give the backend more disk.'}
         </p>
       )}
       {o?.storage && !o.storage.ok && <p className="mt-3 break-words text-sm text-rose">{o.storage.message}</p>}
