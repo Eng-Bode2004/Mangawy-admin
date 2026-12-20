@@ -2,6 +2,7 @@
 // its metadata and cast, and for each episode or movie: upload the video or
 // add a direct link, or an embed player page (its own player).
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { RecentUploads } from '@/components/RecentUploads';
 import { RightsBanner } from '@/components/RightsBanner';
 import { catalogApi, errorText, importApi, type CatalogDetail, type CatalogEpisode, type CatalogQuery, type CatalogRow, type EpisodeAsset, type TitleKind } from '@/lib/api';
 import { useApi, useDebounced } from '@/lib/hooks';
@@ -66,8 +67,10 @@ export default function Anime() {
   const d = list.data;
   const c = d?.counts;
   // Uploaded videos stay off until the streaming rights are confirmed (once).
-  const rights = useApi(() => importApi.overview().then((o) => o.rights.active), []);
-  const uploadsOff = rights.data === false;
+  const overview = useApi(() => importApi.overview(), []);
+  const uploadsOff = overview.data?.rights.active === false;
+  const uploads = useUploads();
+  const uploadsKey = uploads.items.map((u) => `${u.key}=${u.state}:${u.upload?.status ?? ''}`).join('|');
   const music = c ? (c.music ?? c.other ?? 0) : undefined;
 
   return (
@@ -81,7 +84,7 @@ export default function Anime() {
         {uploadsOff && (
             <div className="mb-5">
               <RightsBanner onDone={() => {
-                rights.reload();
+                overview.reload();
                 list.reload();
               }} />
             </div>
@@ -93,6 +96,8 @@ export default function Anime() {
           <StatCard label="Movies" value={c ? fmt.num(c.movie) : '—'} icon={<Film className="h-4 w-4" />} accent="orange" hint={music ? `${fmt.num(music)} music videos are under Music` : undefined} />
           <StatCard label="Watchable now" value={c ? fmt.num(c.withVideo) : '—'} icon={<CheckCircle2 className="h-4 w-4" />} accent="mint" hint={c ? `${fmt.num(c.episodesWithVideo)} episodes with video` : undefined} />
         </div>
+
+        <RecentUploads overview={overview} refreshKey={uploadsKey} onOpen={setOpenId} />
 
         <Tabs
             value={kind}
@@ -184,7 +189,7 @@ export default function Anime() {
           )}
         </Panel>
 
-        {openId && <TitleDrawer id={openId} uploadsOff={uploadsOff} onRights={rights.reload} onClose={() => setOpenId(null)} onChanged={list.reload} />}
+        {openId && <TitleDrawer id={openId} uploadsOff={uploadsOff} onRights={overview.reload} onClose={() => setOpenId(null)} onChanged={list.reload} />}
       </>
   );
 }
