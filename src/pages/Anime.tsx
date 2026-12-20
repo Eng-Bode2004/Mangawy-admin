@@ -2,7 +2,8 @@
 // its metadata and cast, and for each episode or movie: upload the video or
 // add a direct link, or an embed player page (its own player).
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
-import { catalogApi, errorText, type CatalogDetail, type CatalogEpisode, type CatalogQuery, type CatalogRow, type TitleKind } from '@/lib/api';
+import { RightsBanner } from '@/components/RightsBanner';
+import { catalogApi, errorText, importApi, type CatalogDetail, type CatalogEpisode, type CatalogQuery, type CatalogRow, type EpisodeAsset, type TitleKind } from '@/lib/api';
 import { useApi, useDebounced } from '@/lib/hooks';
 import { SUB_EXT, VIDEO_EXT, uploader, type UploadItem } from '@/lib/uploader';
 import { ConfirmButton, Drawer, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Panel, Progress, StatCard, StatusBadge, Tabs, Toggle, cn, fmt, useToast } from '@/components/ui';
@@ -30,6 +31,9 @@ const LANGS = [
 
 const stripHtml = (s: string | null) => (s ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim();
 const ext = (name: string) => (name.includes('.') ? name.split('.').pop()!.toLowerCase() : '');
+
+/** The same rule the backend uses to count a video: embeds are never checked, links only fail once checked. */
+const plays = (a: EpisodeAsset) => a.is_active && a.providerActive && (a.source === 'EMBED' || a.availability !== 'UNAVAILABLE');
 
 function useUploads() {
   useSyncExternalStore(uploader.subscribe, uploader.snapshot);
@@ -61,6 +65,9 @@ export default function Anime() {
   const list = useApi(() => catalogApi.list(query), [JSON.stringify(query)]);
   const d = list.data;
   const c = d?.counts;
+  // Uploaded videos stay off until the streaming rights are confirmed (once).
+  const rights = useApi(() => importApi.overview().then((o) => o.rights.active), []);
+  const uploadsOff = rights.data === false;
   const music = c ? (c.music ?? c.other ?? 0) : undefined;
 
   return (
@@ -70,6 +77,15 @@ export default function Anime() {
             title="Anime"
             description="Every series and movie Mangawy knows about, kept up to date from AniList. Open a title to see its details and cast, then upload a video or add a link for each episode or movie."
         />
+
+        {uploadsOff && (
+            <div className="mb-5">
+              <RightsBanner onDone={() => {
+                rights.reload();
+                list.reload();
+              }} />
+            </div>
+        )}
 
         <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Titles" value={c ? fmt.num(c.all) : '—'} icon={<Clapperboard className="h-4 w-4" />} accent="cyan" hint="In the catalogue" />
@@ -168,7 +184,7 @@ export default function Anime() {
           )}
         </Panel>
 
-        {openId && <TitleDrawer id={openId} onClose={() => setOpenId(null)} onChanged={list.reload} />}
+        {openId && <TitleDrawer id={openId} uploadsOff={uploadsOff} onRights={rights.reload} onClose={() => setOpenId(null)} onChanged={list.reload} />}
       </>
   );
 }
@@ -227,7 +243,7 @@ function TitleRow({ r, onOpen }: { r: CatalogRow; onOpen: () => void }) {
 
 // ── One title ──────────────────────────────────────────────────────────
 
-function TitleDrawer({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+function TitleDrawer({ id, uploadsOff, onRights, onClose, onChanged }: { id: string; uploadsOff: boolean; onRights: () => void; onClose: () => void; onChanged: () => void }) {
   const detail = useApi(() => catalogApi.detail(id), [id]);
   const d = detail.data;
   const toast = useToast();
@@ -272,6 +288,12 @@ function TitleDrawer({ id, onClose, onChanged }: { id: string; onClose: () => vo
                   toast(errorText(e), 'error');
                 }
               }} />
+              {uploadsOff && (
+                  <RightsBanner onDone={() => {
+                    onRights();
+                    refresh();
+                  }} />
+              )}
               <Episodes d={d} onChanged={refresh} />
               <Cast d={d} />
             </div>
@@ -520,8 +542,9 @@ function EpisodeRow({ e, movie, onLink, onChanged }: { e: CatalogEpisode; movie:
           </button>
         </div>
 
-        {live && <UploadLine item={live} />}
-        {e.uploadError && e.videoState === 'FAILED' && <p className="mt-2 text-xs text-rose">{e.uploadError}</p>}
+        {live && <UploadLine item={live} off={e.assets.some((a) => a.source === 'UPLOAD' && a.is_active && !a.providerActive)} />}
+        {/* Also when a link already plays: the failed upload must not go unnoticed. */}
+        {e.uploadError && !live && <p className="mt-2 break-words pl-[3.75rem] text-xs text-rose">Last upload: {e.uploadError}</p>}
         {e.videoState === 'NEEDS_REVIEW' && <p className="mt-2 text-xs text-amber">An upload for this episode is waiting in Import &amp; Upload → Review.</p>}
 
         {e.assets.length > 0 && (
@@ -531,9 +554,9 @@ function EpisodeRow({ e, movie, onLink, onChanged }: { e: CatalogEpisode; movie:
               <span className={cn('chip', a.source === 'LINK' ? 'border-violet/40 text-violet-soft' : a.source === 'EMBED' ? 'border-amber/40 text-amber' : 'border-cyan/40 text-cyan')}>
                 {a.source === 'LINK' ? `Link · ${a.protocol}` : a.source === 'EMBED' ? 'Official embed' : `Uploaded · ${a.protocol}`}
               </span>
-                    <span className={cn('font-mono text-[10px] uppercase', a.is_active && a.availability === 'AVAILABLE' ? 'text-mint' : 'text-ink-dim')}>{a.is_active ? a.availability.toLowerCase() : 'removed'}</span>
+                    <span className={cn('font-mono text-[10px] uppercase', !a.is_active ? 'text-ink-dim' : plays(a) ? 'text-mint' : 'text-amber')}>{!a.is_active ? 'removed' : plays(a) ? 'available' : a.providerActive ? 'file not found' : 'off'}</span>
                     {a.url && <span className="min-w-0 max-w-[340px] truncate text-ink-dim" title={a.url}>{a.url}</span>}
-                    {!a.providerActive && a.is_active && <span className="text-amber">source switched off</span>}
+                    {!a.providerActive && a.is_active && <span className="text-amber">{a.source === 'UPLOAD' ? 'waiting for the streaming rights confirmation' : 'source switched off'}</span>}
                     {a.source !== 'UPLOAD' && a.is_active && (
                         <ConfirmButton
                             label={<Trash2 className="h-3.5 w-3.5" />}
@@ -559,19 +582,25 @@ function EpisodeRow({ e, movie, onLink, onChanged }: { e: CatalogEpisode; movie:
   );
 }
 
-function UploadLine({ item }: { item: UploadItem }) {
+function UploadLine({ item, off }: { item: UploadItem; off: boolean }) {
   const pct = item.file.size ? (item.sentBytes / item.file.size) * 100 : 0;
   const server = item.upload?.status;
+  // A retry is coming: say what went wrong the last time.
+  const retrying = item.state === 'sent' && item.upload?.error && ['QUEUED', 'UPLOADED', 'INSPECTING'].includes(server ?? '');
   const label =
       item.state === 'error'
           ? item.error ?? 'Failed'
           : item.state === 'sent'
               ? server === 'READY'
-                  ? 'Ready to watch'
+                  ? off ? 'Processed, waiting for your streaming rights confirmation' : 'Ready to watch'
                   : server === 'FAILED'
                       ? item.upload?.error ?? 'Processing failed'
                       : server === 'NEEDS_REVIEW'
                           ? 'Needs review in Import & Upload'
+                          : server === 'DUPLICATE'
+                              ? item.upload?.error ?? 'This file was already uploaded'
+                              : server === 'CANCELLED' || server === 'EXPIRED'
+                                  ? `Upload ${server.toLowerCase()}`
                           : `Processing (${(server ?? 'queued').toLowerCase()})`
               : item.state === 'uploading'
                   ? `${Math.round(pct)}%${item.bytesPerSecond ? ` · ${(item.bytesPerSecond / 1024 / 1024).toFixed(1)} MB/s` : ''}${item.resumed ? ' · resumed' : ''}`
@@ -580,7 +609,7 @@ function UploadLine({ item }: { item: UploadItem }) {
       <div className="mt-2 pl-[3.75rem]">
         <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
           <span className="truncate text-ink-muted">{item.file.name}</span>
-          <span className={cn('shrink-0', item.state === 'error' || server === 'FAILED' ? 'text-rose' : server === 'READY' ? 'text-mint' : 'text-ink-dim')}>{label}</span>
+          <span className={cn('shrink-0', item.state === 'error' || server === 'FAILED' ? 'text-rose' : server === 'READY' ? (off ? 'text-amber' : 'text-mint') : 'text-ink-dim')}>{label}</span>
           {['waiting', 'starting', 'uploading'].includes(item.state) && (
               <button type="button" className="text-ink-dim hover:text-rose" aria-label="Cancel upload" onClick={() => uploader.cancel(item.key)}>
                 <X className="h-3.5 w-3.5" />
@@ -593,6 +622,7 @@ function UploadLine({ item }: { item: UploadItem }) {
           )}
         </div>
         {item.state !== 'sent' && item.state !== 'error' && <Progress value={pct} />}
+        {retrying && <p className="break-words text-[11px] text-amber">It failed and will be tried again: {item.upload?.error?.split('\n')[0]}</p>}
         {item.error && item.state !== 'error' && <p className="text-[11px] text-rose">{item.error}</p>}
       </div>
   );
