@@ -12,7 +12,7 @@ import { ConfirmButton, Drawer, Empty, ErrorBox, Field, Loading, Modal, PageHead
 
 /////////////////////////////------------------------------New Feature { Reset } ---------------------------
 // Old Version import { CheckCircle2, ChevronLeft, ChevronRight, Clapperboard, ExternalLink, Film, Link2, MonitorPlay, Search, Sparkles, Trash2, Tv, Upload, Users, X } from 'lucide-react';
-import { CheckCircle2, ChevronLeft, ChevronRight, Clapperboard, ExternalLink, Film, Link2, MonitorPlay, RotateCcw, Search, Sparkles, Trash2, Tv, Upload, Users, X } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Clapperboard, CloudDownload, ExternalLink, Film, Link2, MonitorPlay, RotateCcw, Search, Sparkles, Trash2, Tv, Upload, Users, X } from 'lucide-react';
 //----------------------------------------------------------------------------------------------------------------------
 
 
@@ -514,6 +514,9 @@ function EpisodeRow({ e, movie, name, onLink, onChanged, onDeleted }: { e: Catal
   const mine = uploads.forEpisode(e._id).filter((u) => u.state !== 'cancelled');
   const live = mine.at(-1);
   const hasVideo = e.assets.some((a) => a.is_active);
+  const [mega, setMega] = useState(false);
+  // An import from MEGA runs on the server: its progress comes from there, not from this page.
+  const fromMega = !live && e.upload?.source === 'MEGA' && e.videoState === 'PROCESSING' ? e.upload : null;
 
   const pick = (files: FileList | null) => {
     const list = [...(files ?? [])];
@@ -556,12 +559,26 @@ function EpisodeRow({ e, movie, name, onLink, onChanged, onDeleted }: { e: Catal
           <button type="button" className="btn-ghost btn-sm" onClick={() => onLink('embed')} title="Show a partner's own player for this episode">
             <MonitorPlay className="h-3.5 w-3.5" /> Official embed
           </button>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => setMega(true)} disabled={!!fromMega} title="The server downloads the video from a MEGA link">
+            <CloudDownload className="h-3.5 w-3.5" /> From MEGA
+          </button>
           {e.assets.some((a) => a.source === 'UPLOAD') && <DeleteVideoButton episodeId={e._id} name={name} onDone={onDeleted} />}
         </div>
 
+        {fromMega && (
+            <div className="mt-2 pl-[3.75rem]">
+              <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
+                <span className="truncate text-ink-muted">{fromMega.fileName}</span>
+                <span className="shrink-0 text-ink-dim">{fromMega.status === 'UPLOADING' ? `Downloading from MEGA · ${fromMega.percent}%` : `Processing (${fromMega.status.toLowerCase()})`}</span>
+              </div>
+              {fromMega.status === 'UPLOADING' && <Progress value={fromMega.percent} />}
+              {e.uploadError && <p className="break-words text-[11px] text-amber">{e.uploadError}</p>}
+            </div>
+        )}
+        {mega && <MegaModal episode={e} title={name} replace={hasVideo} onClose={() => setMega(false)} onDone={onChanged} />}
         {live && <UploadLine item={live} off={e.assets.some((a) => a.source === 'UPLOAD' && a.is_active && !a.providerActive)} />}
         {/* Also when a link already plays: the failed upload must not go unnoticed. */}
-        {e.uploadError && !live && <p className="mt-2 break-words pl-[3.75rem] text-xs text-rose">Last upload: {e.uploadError}</p>}
+        {e.uploadError && !live && !fromMega && <p className="mt-2 break-words pl-[3.75rem] text-xs text-rose">Last upload: {e.uploadError}</p>}
         {e.videoState === 'NEEDS_REVIEW' && <p className="mt-2 text-xs text-amber">An upload for this episode is waiting in Import &amp; Upload → Review.</p>}
 
         {e.assets.length > 0 && (
@@ -642,6 +659,59 @@ function UploadLine({ item, off }: { item: UploadItem; off: boolean }) {
         {retrying && <p className="break-words text-[11px] text-amber">It failed and will be tried again: {item.upload?.error?.split('\n')[0]}</p>}
         {item.error && item.state !== 'error' && <p className="text-[11px] text-rose">{item.error}</p>}
       </div>
+  );
+}
+
+function MegaModal({ episode, title, replace, onClose, onDone }: { episode: CatalogEpisode; title: string; replace: boolean; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const looksRight = /mega\.(nz|co\.nz|io)\/.+#/i.test(url.trim());
+
+  const submit = async (ev: FormEvent) => {
+    ev.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const out = await importApi.mega(episode._id, { url: url.trim(), replaceExisting: replace });
+      toast(`Downloading ${out.upload.fileName} from MEGA on the server`, 'info');
+      onDone();
+      onClose();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+      <Modal
+          open
+          onClose={onClose}
+          title={`Import from MEGA · ${title}`}
+          footer={
+            <>
+              <button type="button" className="btn-ghost" onClick={onClose}>
+                Cancel
+              </button>
+              <button type="submit" form="mega-form" className="btn-primary" disabled={busy || !looksRight}>
+                {busy ? 'Checking the link…' : 'Import'}
+              </button>
+            </>
+          }
+      >
+        <form id="mega-form" onSubmit={submit} className="space-y-4">
+          <Field label="MEGA link" hint={url.trim() && !looksRight ? 'Paste the whole link of one file, with the key after #.' : 'mega.nz/file/… or mega.nz/embed/…, with the key after #. One video file, not a folder.'}>
+            <input className="input font-mono text-xs" placeholder="https://mega.nz/file/AbCdEfGh#…" value={url} onChange={(e) => setUrl(e.target.value)} required autoFocus />
+          </Field>
+          {replace && <p className="text-xs text-amber">This episode already has a video: the imported one replaces it when it is ready.</p>}
+          {error && <ErrorBox message={error} />}
+          <p className="flex items-center gap-1.5 text-xs text-ink-dim">
+            <Sparkles className="h-3.5 w-3.5 text-cyan" /> The server downloads the file, then checks and processes it like an upload. You can close this window; progress shows under the episode.
+          </p>
+        </form>
+      </Modal>
   );
 }
 

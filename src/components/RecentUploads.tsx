@@ -79,7 +79,8 @@ export function RecentUploads({ overview, refreshKey, onOpen, onDeleted }: { ove
                   <span className="text-ink-muted">No matching title</span>
                 )}
                 <span className="min-w-0 max-w-[18rem] truncate text-xs text-ink-dim" title={u.fileName}>{u.fileName}</span>
-                {u.status === 'UPLOADING' && <span className="text-xs text-ink-dim">{Math.round((u.bytesReceived / Math.max(1, u.sizeBytes)) * 100)}% received</span>}
+                {u.source === 'MEGA' && <span className="chip border-violet/40 text-violet-soft">MEGA</span>}
+                {u.status === 'UPLOADING' && <span className="text-xs text-ink-dim">{Math.round((u.bytesReceived / Math.max(1, u.sizeBytes)) * 100)}% {u.source === 'MEGA' ? 'downloaded from MEGA' : 'received'}</span>}
                 <span className="ml-auto font-mono text-[11px] text-ink-dim">{fmt.ago(u.createdAt)}</span>
                 {u.status === 'READY' && u.match.episodeId && (
                   <DeleteVideoButton
