@@ -117,7 +117,7 @@ function UserDrawer({ id, onClose, onChanged }: { id: string; onClose: () => voi
             {can('users:update_status') && !self && (
               <Panel title="Delete account">
                 <p className="text-sm text-ink-muted">
-                  Deletes this account for good: sign-in methods, profile and picture, settings, devices, watch progress and history, and content access. It can’t be undone. Episodes or files this person uploaded stay. The admin log keeps a record.
+                  Deletes this account for good: sign-in methods, profile and picture, settings, devices, watch progress and history, content access, and their shop with its products. Open orders are cancelled, and sales already made stay in the numbers without the customer’s details. It can’t be undone. Episodes or files this person uploaded stay. The admin log keeps a record.
                 </p>
                 <Field label={`Type ${d.user.username} to confirm`}>
                   <input className="input" value={confirmName} onChange={(e) => setConfirmName(e.target.value)} placeholder={d.user.username} autoComplete="off" />

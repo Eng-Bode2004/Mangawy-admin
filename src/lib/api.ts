@@ -717,4 +717,77 @@ export const catalogApi = {
       ),
 };
 
+// ── Shops (/admin/shops) ─────────────────────────────────────────────────
+// Times are milliseconds, prices Egyptian pounds.
+
+export const SHOP_STATUSES = ['pending', 'verified', 'rejected', 'suspended'] as const;
+export type ShopStatus = (typeof SHOP_STATUSES)[number];
+export const ORDER_STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled'] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export interface ShopRow {
+  id: string;
+  status: ShopStatus;
+  name: string;
+  tagline: string;
+  description: string;
+  categories: string[];
+  city: string;
+  address: string;
+  phone: string;
+  registration: string;
+  instagram?: string;
+  logo?: string;
+  banner?: string;
+  /** Why it was rejected or suspended. */
+  rejectionReason?: string;
+  submittedAt: number;
+  reviewedAt?: number;
+  createdAt: number;
+  owner: { id: string; username: string; email: string | null; name: string; accountStatus: string } | null;
+  totals: { products: number; activeProducts: number; soldOut: number; orders: number; delivered: number; revenue: number };
+}
+export interface ShopProduct { id: string; name: string; price: number; stock: number; category: string; images: string[]; active: boolean; createdAt: number; sold: number; revenue: number }
+export interface OrderDto {
+  id: string;
+  number: string;
+  shopId: string;
+  shopName: string;
+  customer: { name: string; phone: string; city: string; address: string };
+  note?: string;
+  items: { itemId: string; name: string; category: string; price: number; quantity: number }[];
+  total: number;
+  status: OrderStatus;
+  cancelledBy?: 'customer' | 'shop';
+  cancelReason?: string;
+  createdAt: number;
+}
+/** Sales are delivered orders. */
+export interface SalesStats {
+  days: number;
+  period: { orders: number; delivered: number; revenue: number; averageOrder: number };
+  allTime: { delivered: number; revenue: number };
+  open: { orders: number; value: number };
+  cancelRate: number | null;
+  ordersByStatus: Record<OrderStatus, number>;
+  series: { date: string; orders: number; delivered: number; revenue: number }[];
+  topProducts: { itemId: string; name: string; shopId: string; shopName: string; quantity: number; revenue: number }[];
+  categories: { category: string; quantity: number; revenue: number }[];
+}
+export interface PlatformStats extends SalesStats {
+  shops: Record<ShopStatus, number>;
+  products: { total: number; active: number; soldOut: number };
+  topShops: { shopId: string; name: string; orders: number; revenue: number }[];
+}
+
+export const shopsApi = {
+  list: (q: { page?: number; limit?: number; search?: string; status?: ShopStatus }) => session.call<Page<ShopRow>>('GET', `/admin/shops${qs(q)}`),
+  stats: (days: number) => session.call<PlatformStats>('GET', `/admin/shops/stats${qs({ days })}`),
+  orders: (q: { shopId?: string; page?: number; limit?: number; search?: string; status?: OrderStatus }) => session.call<Page<OrderDto>>('GET', `/admin/shops/orders${qs(q)}`),
+  shop: (id: string, days: number) => session.call<{ shop: ShopRow; items: ShopProduct[]; stats: SalesStats }>('GET', `/admin/shops/${id}${qs({ days })}`),
+  approve: (id: string) => session.call('POST', `/admin/shops/${id}/approve`),
+  reject: (id: string, reason: string) => session.call('POST', `/admin/shops/${id}/reject`, { reason }),
+  suspend: (id: string, reason: string) => session.call('POST', `/admin/shops/${id}/suspend`, { reason }),
+};
+
 export const errorText = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : 'Something went wrong.');

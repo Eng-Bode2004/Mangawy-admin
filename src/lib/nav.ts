@@ -1,5 +1,5 @@
 import {
-  Activity, BarChart3, CloudUpload, Radio, Bell, Bot, Clapperboard, Crown, LayoutDashboard, LayoutTemplate, MessagesSquare, ScrollText, Settings2, ShieldCheck, Sparkles, Users, BookOpen, KeyRound,
+  Activity, BarChart3, CloudUpload, Radio, Bell, Bot, Clapperboard, Crown, LayoutDashboard, LayoutTemplate, MessagesSquare, ScrollText, Settings2, ShieldCheck, Sparkles, Users, BookOpen, KeyRound, Store,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -22,6 +22,7 @@ export const NAV: NavItem[] = [
   { path: '/manga', label: 'Manga', icon: BookOpen, group: 'Content', live: false, keywords: 'chapters pages reader webtoon' },
   { path: '/characters', label: 'Characters', icon: Sparkles, group: 'Content', live: false, keywords: 'cast voice actors popularity' },
   { path: '/curation', label: 'Homepage', icon: LayoutTemplate, group: 'Content', live: false, keywords: 'hero banners curation collections featured' },
+  { path: '/shops', label: 'Shops', icon: Store, group: 'People', live: true, keywords: 'merchants owners sellers approve activate verify reject products orders sales revenue analytics stores' },
   { path: '/users', label: 'Users', icon: Users, group: 'People', live: true, keywords: 'accounts ban suspend members' },
   { path: '/roles', label: 'Roles & Access', icon: KeyRound, group: 'People', live: true, keywords: 'rbac permissions moderators' },
   { path: '/community', label: 'Community', icon: MessagesSquare, group: 'People', live: false, keywords: 'moderation reports comments reviews clubs' },

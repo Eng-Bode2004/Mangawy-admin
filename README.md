@@ -25,6 +25,6 @@ The access token lives in memory and the refresh token in `sessionStorage`, so c
 
 | Live (backend data) | Sample data (no API yet, marked **Sample**) |
 | --- | --- |
-| Overview, Users, Roles & Access, Security, Audit Log, System Health, Settings → My account & 2FA | Analytics, Anime, Manga, Characters, Homepage, Community, Mangawy AI, Subscriptions, Notifications, Settings → Platform, API keys, backups |
+| Overview, Shops, Users, Roles & Access, Security, Audit Log, System Health, Settings → My account & 2FA | Analytics, Anime, Manga, Characters, Homepage, Community, Mangawy AI, Subscriptions, Notifications, Settings → Platform, API keys, backups |
 
 Sample modules keep changes in `localStorage` and are built to be wired to real endpoints as those backend modules are added (`src/lib/sample.ts` holds their data).

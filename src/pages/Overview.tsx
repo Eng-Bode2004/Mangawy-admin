@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
-import { Activity, BadgeCheck, BookOpen, Clapperboard, Crown, Radio, ShieldAlert, UserPlus, Users, Zap } from 'lucide-react';
-import { adminApi } from '@/lib/api';
+import { Activity, BadgeCheck, BookOpen, Clapperboard, Radio, Store, ShieldAlert, UserPlus, Users, Zap } from 'lucide-react';
+import { adminApi, shopsApi } from '@/lib/api';
 import { useApi, useTick } from '@/lib/hooks';
 import { useAuth } from '@/lib/auth';
 import { AreaGlow, BarsGlow, Donut } from '@/components/charts';
@@ -17,6 +17,9 @@ const ACTION_TEXT: Record<string, string> = {
   'role.create': 'created a role',
   'role.update': 'updated a role',
   'role.delete': 'deleted a role',
+  'shop.approve': 'approved a shop',
+  'shop.reject': 'rejected a shop',
+  'shop.suspend': 'suspended a shop',
   'security.2fa_enabled': 'turned on 2FA',
   'security.2fa_disabled': 'turned off 2FA',
 };
@@ -62,6 +65,7 @@ function LiveFeed() {
 
 export default function Overview() {
   const { me } = useAuth();
+  const shops = useApi(() => shopsApi.stats(30)).data;
   const { data, error, loading, reload } = useApi(adminApi.overview);
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -71,7 +75,7 @@ export default function Overview() {
       <PageHeader
         kicker="Command · Overview"
         title={`${greet}, ${me?.profile?.displayName ?? me?.user.username}`}
-        description="Live numbers from the Mangawy backend: accounts, activity and sign-ins. Content and revenue tiles are sample data until those modules have an API."
+        description="Live numbers from the Mangawy backend: accounts, activity and sign-ins. Tiles marked “sample” are sample data until those modules have an API."
         actions={
           <button className="btn-ghost btn-sm" onClick={reload}>
             <Activity className="h-3.5 w-3.5" /> Refresh
@@ -134,7 +138,16 @@ export default function Overview() {
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <StatCard sample label="Anime titles" value={fmt.num(SAMPLE.anime.length)} icon={<Clapperboard className="h-5 w-5" />} accent="cyan" hint={`${SAMPLE.anime.reduce((s, a) => s + a.episodes, 0)} episodes`} />
               <StatCard sample label="Manga titles" value={fmt.num(SAMPLE.manga.length)} icon={<BookOpen className="h-5 w-5" />} accent="violet" hint={`${SAMPLE.manga.reduce((s, a) => s + a.episodes, 0)} chapters`} />
-              <StatCard sample label="Revenue (30d)" value={fmt.money(SAMPLE.revenue.reduce((s, r) => s + r.revenue, 0))} icon={<Crown className="h-5 w-5" />} accent="orange" trend={SAMPLE.revenue.map((r) => r.revenue)} />
+              <Link to="/shops" className="block" aria-label="Shops">
+                <StatCard
+                  label="Shop sales (30d)"
+                  value={shops ? fmt.money(shops.period.revenue) : '—'}
+                  icon={<Store className="h-5 w-5" />}
+                  accent="orange"
+                  trend={shops?.series.map((d) => d.revenue)}
+                  hint={shops ? (shops.shops.pending ? `${fmt.num(shops.shops.pending)} waiting for approval` : `open shops: ${fmt.num(shops.shops.verified)}`) : undefined}
+                />
+              </Link>
               <StatCard sample label="Open reports" value={SAMPLE.reports.filter((r) => r.status === 'OPEN').length} icon={<ShieldAlert className="h-5 w-5" />} accent="rose" hint="Community queue" />
             </div>
           </div>

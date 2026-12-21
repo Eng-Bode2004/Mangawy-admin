@@ -20,12 +20,14 @@ function TooltipBox({ active, payload, label, format }: { active?: boolean; payl
   );
 }
 
-export function AreaGlow({ data, x, series, height = 260, format }: {
+export function AreaGlow({ data, x, series, height = 260, format, tickFormat = format }: {
   data: Record<string, any>[];
   x: string;
   series: { key: string; name: string; color?: string }[];
   height?: number;
   format?: (v: number) => string;
+  /** Shorter numbers on the axis than in the tooltip. */
+  tickFormat?: (v: number) => string;
 }) {
   return (
     <ResponsiveContainer width="100%" height={height}>
@@ -40,7 +42,7 @@ export function AreaGlow({ data, x, series, height = 260, format }: {
         </defs>
         <CartesianGrid stroke="#1D2342" strokeDasharray="3 6" vertical={false} />
         <XAxis dataKey={x} {...AXIS} minTickGap={24} />
-        <YAxis {...AXIS} allowDecimals={false} tickFormatter={format} />
+        <YAxis {...AXIS} allowDecimals={false} tickFormatter={tickFormat} />
         <Tooltip content={<TooltipBox format={format} />} cursor={{ stroke: '#22E4FF', strokeOpacity: 0.3 }} />
         {series.map((s, i) => (
           <Area
@@ -105,7 +107,7 @@ export function BarsGlow({ data, x, y, name, height = 260, horizontal, format, c
         ) : (
           <>
             <XAxis dataKey={x} {...AXIS} />
-            <YAxis {...AXIS} tickFormatter={format} />
+            <YAxis {...AXIS} allowDecimals={false} tickFormatter={format} />
           </>
         )}
         <Tooltip content={<TooltipBox format={format} />} cursor={{ fill: 'rgba(34,228,255,0.05)' }} />

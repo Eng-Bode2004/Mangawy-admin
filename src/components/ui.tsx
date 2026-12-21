@@ -147,6 +147,12 @@ const STATUS_STYLE: Record<string, string> = {
   PENDING: 'border-amber/40 bg-amber/10 text-amber',
   SUSPENDED: 'border-orange/40 bg-orange/10 text-orange',
   BANNED: 'border-rose/40 bg-rose/10 text-rose',
+  REJECTED: 'border-rose/40 bg-rose/10 text-rose',
+  NEW: 'border-amber/40 bg-amber/10 text-amber',
+  CONFIRMED: 'border-cyan/40 bg-cyan/10 text-cyan',
+  SHIPPED: 'border-violet/40 bg-violet/10 text-violet-soft',
+  DELIVERED: 'border-mint/40 bg-mint/10 text-mint',
+  CANCELLED: 'border-ink-dim/40 bg-white/5 text-ink-dim',
   DELETED: 'border-ink-dim/40 bg-white/5 text-ink-dim',
   REVOKED: 'border-ink-dim/40 bg-white/5 text-ink-dim',
   EXPIRED: 'border-ink-dim/40 bg-white/5 text-ink-dim',
@@ -383,7 +389,7 @@ export function Modal({ open, onClose, title, children, footer, wide }: { open: 
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-void/75 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={title} className={cn('panel corner flex max-h-[90vh] w-full animate-rise flex-col', wide ? 'max-w-3xl' : 'max-w-lg')}>
         <header className="flex items-center justify-between border-b border-line px-5 py-4">
-          <h2 className="font-display text-base font-bold tracking-wide">{title}</h2>
+          <h2 className="font-display text-[1rem] font-bold tracking-wide">{title}</h2>
           <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-ink-dim hover:bg-white/5 hover:text-ink" aria-label="Close">
             <X className="h-4 w-4" />
           </button>
@@ -408,7 +414,7 @@ export function Drawer({ open, onClose, title, children, wide }: { open: boolean
     <div className="fixed inset-0 z-50 flex justify-end bg-void/70 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <aside role="dialog" aria-modal="true" className={cn('flex h-full w-full animate-rise flex-col border-l border-line bg-base shadow-2xl', wide ? 'max-w-4xl' : 'max-w-xl')}>
         <header className="flex items-center justify-between border-b border-line px-5 py-4">
-          <div className="min-w-0 font-display text-base font-bold">{title}</div>
+          <div className="min-w-0 font-display text-[1rem] font-bold">{title}</div>
           <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-ink-dim hover:bg-white/5 hover:text-ink" aria-label="Close">
             <X className="h-4 w-4" />
           </button>
@@ -502,7 +508,7 @@ export function ConfirmButton({ label, confirm, onConfirm, danger, className, di
 export const fmt = {
   num: (n: number) => new Intl.NumberFormat('en').format(n),
   compact: (n: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n),
-  money: (n: number, currency = 'EGP') => `${new Intl.NumberFormat('en', { maximumFractionDigits: 0 }).format(n)} ${currency}`,
+  money: (n: number, currency = 'EGP') => `${new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(n)} ${currency}`,
   date: (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(iso)) : '—'),
   dateTime: (iso: string | null | undefined) =>
     iso ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '—',
