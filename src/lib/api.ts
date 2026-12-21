@@ -683,7 +683,8 @@ export interface CatalogDetail {
   cast: CastMember[];
   seasons: { _id: string; season_number: number; title: string | null; episodes: CatalogEpisode[] }[];
 }
-export interface LinkResult { assetId: string; protocol: string; source: { id: string; name: string; host: string }; playable: boolean; problem: string | null }
+/** `episodes`: how many episodes got the link (missing on older backends, which take one only). */
+export interface LinkResult { episodes?: number; assetId: string; protocol: string; source: { id: string; name: string; host: string }; playable: boolean; problem: string | null }
 
 export interface ImportStreamJob {
   id: string;
@@ -703,9 +704,11 @@ export const catalogApi = {
   list: (q: CatalogQuery) => session.call<CatalogList>('GET', `/admin/catalog/anime${qs({ ...q })}`),
   detail: (id: string) => session.call<CatalogDetail>('GET', `/admin/catalog/anime/${id}`),
   setPublished: (id: string, isPublished: boolean) => session.call('PATCH', `/admin/catalog/anime/${id}`, { is_published: isPublished }),
-  addLink: (episodeId: string, body: { url: string; languageCode: string; confirmRights?: boolean; rightsReference?: string }) => session.call<LinkResult>('POST', `/admin/catalog/episodes/${episodeId}/links`, body),
-  addEmbed: (episodeId: string, body: { url: string; languageCode: string; confirmRights?: boolean; rightsReference?: string }) => session.call<LinkResult>('POST', `/admin/catalog/episodes/${episodeId}/embeds`, body),
-  removeLink: (assetId: string) => session.call('DELETE', `/admin/catalog/links/${assetId}`),
+  /** `episodeIds`: more episodes of the same series that use this link too. */
+  addLink: (episodeId: string, body: { url: string; languageCode: string; episodeIds?: string[]; confirmRights?: boolean; rightsReference?: string }) => session.call<LinkResult>('POST', `/admin/catalog/episodes/${episodeId}/links`, body),
+  addEmbed: (episodeId: string, body: { url: string; languageCode: string; episodeIds?: string[]; confirmRights?: boolean; rightsReference?: string }) => session.call<LinkResult>('POST', `/admin/catalog/episodes/${episodeId}/embeds`, body),
+  /** `everywhere`: also from the other episodes that share this link. */
+  removeLink: (assetId: string, everywhere = false) => session.call<{ episodes?: number }>('DELETE', `/admin/catalog/links/${assetId}${everywhere ? '?everywhere=true' : ''}`),
   importStream: (episodeId: string, body: { url?: string; s3Key?: string; languageCode: string; headers?: Record<string, string>; protocols?: ('HLS' | 'DASH' | 'MP4')[] }) =>
       session.call<{ jobId: string }>('POST', `/admin/catalog/episodes/${episodeId}/import-stream`, body),
   importStreamStatus: (jobId: string) => session.call<ImportStreamJob>('GET', `/admin/catalog/import-stream/${jobId}`),

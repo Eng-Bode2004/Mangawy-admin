@@ -12,7 +12,7 @@ import { ConfirmButton, Drawer, Empty, ErrorBox, Field, Loading, Modal, PageHead
 
 /////////////////////////////------------------------------New Feature { Reset } ---------------------------
 // Old Version import { CheckCircle2, ChevronLeft, ChevronRight, Clapperboard, ExternalLink, Film, Link2, MonitorPlay, Search, Sparkles, Trash2, Tv, Upload, Users, X } from 'lucide-react';
-import { CheckCircle2, ChevronLeft, ChevronRight, Clapperboard, CloudDownload, ExternalLink, Film, Link2, MonitorPlay, RotateCcw, Search, Sparkles, Trash2, Tv, Upload, Users, X } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Clapperboard, CloudDownload, ExternalLink, Film, Link2, ListChecks, MonitorPlay, RotateCcw, Search, Sparkles, Trash2, Tv, Upload, Users, X } from 'lucide-react';
 //----------------------------------------------------------------------------------------------------------------------
 
 
@@ -403,10 +403,14 @@ function TitleHeader({ d, onPublished }: { d: CatalogDetail; onPublished: (v: bo
 
 //-------------------------------------------New Feature { Reset }-------------------------------------
 function Episodes({ d, onChanged, onDeleted }: { d: CatalogDetail; onChanged: () => void; onDeleted: () => void }) {
-  const [linkFor, setLinkFor] = useState<{ episode: CatalogEpisode; mode: 'link' | 'embed' } | null>(null);
+  const [linkFor, setLinkFor] = useState<{ episode: CatalogEpisode | null; mode: 'link' | 'embed' | 'many' } | null>(null);
   const [season, setSeason] = useState(0);
   const seasons = d.seasons.filter((s) => s.episodes.length);
   const all = seasons.flatMap((s) => s.episodes);
+  // One link may serve many episodes, in a series only.
+  const canShare = d.kind === 'series' && all.length > 1;
+  const uses = new Map<string, number>();
+  for (const a of all.flatMap((e) => e.assets)) if (a.is_active && a.url) uses.set(a.url, (uses.get(a.url) ?? 0) + 1);
   const ready = all.filter((e) => e.videoState === 'READY').length;
   const current = seasons[Math.min(season, seasons.length - 1)];
   const linkCount = all.reduce((n, e) => n + e.assets.filter((a) => a.source !== 'UPLOAD').length, 0);
@@ -428,10 +432,15 @@ function Episodes({ d, onChanged, onDeleted }: { d: CatalogDetail; onChanged: ()
           subtitle={`${ready} of ${all.length} ${d.kind === 'movie' ? 'ready' : 'episodes ready'} · upload a video file, add a direct link (HLS .m3u8, DASH .mpd or .mp4) or an embed player page`}
           bodyClass="p-0"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-2">
-          <span className="text-xs text-ink-dim">
+        <div className="flex flex-wrap items-center gap-2 border-b border-line/70 px-4 py-2">
+          <span className="me-auto text-xs text-ink-dim">
             {linkCount > 0 ? `${linkCount} link/embed source(s) attached` : 'No links or embeds attached'}
           </span>
+          {canShare && (
+              <button type="button" className="btn-ghost btn-sm" onClick={() => setLinkFor({ episode: null, mode: 'many' })}>
+                <ListChecks className="h-3.5 w-3.5" /> One link for many episodes
+              </button>
+          )}
           {linkCount > 0 && (
               <ConfirmButton
                   label={
@@ -460,11 +469,11 @@ function Episodes({ d, onChanged, onDeleted }: { d: CatalogDetail; onChanged: ()
         ) : (
             <ul className="divide-y divide-line/60">
               {current.episodes.map((e) => (
-                  <EpisodeRow key={e._id} e={e} movie={d.kind === 'movie'} onLink={(mode) => setLinkFor({ episode: e, mode })} onChanged={onChanged} onDeleted={onDeleted} name={`${d.anime.title}${d.kind === 'movie' ? '' : ` · EP ${e.episode_number}`}`} />
+                  <EpisodeRow key={e._id} e={e} uses={uses} movie={d.kind === 'movie'} onLink={(mode) => setLinkFor({ episode: e, mode })} onChanged={onChanged} onDeleted={onDeleted} name={`${d.anime.title}${d.kind === 'movie' ? '' : ` · EP ${e.episode_number}`}`} />
               ))}
             </ul>
         )}
-        {linkFor && <LinkModal episode={linkFor.episode} mode={linkFor.mode} title={d.anime.title} onClose={() => setLinkFor(null)} onDone={onChanged} />}
+        {linkFor && <LinkModal episode={linkFor.episode} mode={linkFor.mode} title={d.anime.title} seasons={canShare ? seasons : undefined} onClose={() => setLinkFor(null)} onDone={onChanged} />}
       </Panel>
   );
 }
@@ -507,7 +516,7 @@ function Episodes({ d, onChanged, onDeleted }: { d: CatalogDetail; onChanged: ()
 //   );
 // }
 
-function EpisodeRow({ e, movie, name, onLink, onChanged, onDeleted }: { e: CatalogEpisode; movie: boolean; name: string; onLink: (mode: 'link' | 'embed') => void; onChanged: () => void; onDeleted: () => void }) {
+function EpisodeRow({ e, uses, movie, name, onLink, onChanged, onDeleted }: { e: CatalogEpisode; /** How many episodes use each link. */ uses: Map<string, number>; movie: boolean; name: string; onLink: (mode: 'link' | 'embed') => void; onChanged: () => void; onDeleted: () => void }) {
   const uploads = useUploads();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
@@ -590,6 +599,23 @@ function EpisodeRow({ e, movie, name, onLink, onChanged, onDeleted }: { e: Catal
               </span>
                     <span className={cn('font-mono text-[10px] uppercase', !a.is_active ? 'text-ink-dim' : plays(a) ? 'text-mint' : 'text-amber')}>{!a.is_active ? 'removed' : plays(a) ? 'available' : a.providerActive ? 'file not found' : 'off'}</span>
                     {a.url && <span className="min-w-0 max-w-[340px] truncate text-ink-dim" title={a.url}>{a.url}</span>}
+                    {a.is_active && a.url && uses.get(a.url)! > 1 && (
+                        <ConfirmButton
+                            label={`Shared by ${uses.get(a.url)} episodes · remove from all`}
+                            danger
+                            className="chip text-cyan hover:text-rose"
+                            confirm={`Remove this link from all ${uses.get(a.url)} episodes that share it? Users will no longer be able to watch it on any of them.`}
+                            onConfirm={async () => {
+                              try {
+                                const out = await catalogApi.removeLink(a._id, true);
+                                toast(`Link removed from ${out.episodes ?? 1} episode(s)`);
+                                onChanged();
+                              } catch (err) {
+                                toast(errorText(err), 'error');
+                              }
+                            }}
+                        />
+                    )}
                     {!a.providerActive && a.is_active && <span className="text-amber">{a.source === 'UPLOAD' ? 'waiting for the streaming rights confirmation' : 'source switched off'}</span>}
                     {a.source !== 'UPLOAD' && a.is_active && (
                         <ConfirmButton
@@ -715,27 +741,104 @@ function MegaModal({ episode, title, replace, onClose, onDone }: { episode: Cata
   );
 }
 
-function LinkModal({ episode, mode, title, onClose, onDone }: { episode: CatalogEpisode; mode: 'link' | 'embed'; title: string; onClose: () => void; onDone: () => void }) {
-  const embed = mode === 'embed';
+/** Which episodes a link is for: tap episodes, or fill a range. */
+function EpisodeChooser({ seasons, value, onChange }: { seasons: CatalogDetail['seasons']; value: Set<string>; onChange: (v: Set<string>) => void }) {
+  const [at, setAt] = useState(() => Math.max(0, seasons.findIndex((s) => s.episodes.some((e) => value.has(e._id)))));
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const all = seasons.flatMap((s) => s.episodes);
+  const shown = seasons[at]!.episodes;
+  const range = shown.filter((e) => from !== '' && to !== '' && e.episode_number >= Number(from) && e.episode_number <= Number(to));
+  const toggle = (id: string) => {
+    const next = new Set(value);
+    if (!next.delete(id)) next.add(id);
+    onChange(next);
+  };
+
+  return (
+      <div data-testid="episode-chooser">
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <span className="label">Episodes that use this link</span>
+          <span className="text-xs text-cyan">{value.size} of {all.length} chosen</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn-ghost btn-sm" onClick={() => onChange(new Set(all.map((e) => e._id)))}>All episodes</button>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => onChange(new Set(all.filter((e) => e.videoState === 'MISSING_VIDEO').map((e) => e._id)))}>Without a video</button>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => onChange(new Set())} disabled={!value.size}>Clear</button>
+        </div>
+        {seasons.length > 1 && (
+            <div className="mt-2 flex gap-1 overflow-x-auto">
+              {seasons.map((s, i) => (
+                  <button key={s._id} type="button" onClick={() => setAt(i)} className={cn('chip shrink-0', i === at && 'border-cyan/50 text-cyan')}>
+                    {s.title || `Season ${s.season_number}`}
+                  </button>
+              ))}
+            </div>
+        )}
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-dim">
+          From
+          <input type="number" min={0} className="input w-20 py-1" aria-label="From episode" value={from} onChange={(e) => setFrom(e.target.value)} />
+          to
+          <input type="number" min={0} className="input w-20 py-1" aria-label="To episode" value={to} onChange={(e) => setTo(e.target.value)} />
+          <button type="button" className="btn-ghost btn-sm" disabled={!range.length} onClick={() => onChange(new Set([...value, ...range.map((e) => e._id)]))}>
+            {range.length ? `Add ${range.length}` : 'Add'}
+          </button>
+        </div>
+        <div className="mt-2 grid max-h-44 grid-cols-[repeat(auto-fill,minmax(3rem,1fr))] gap-1.5 overflow-y-auto rounded-xl border border-line/70 p-2">
+          {shown.map((e) => {
+            const on = value.has(e._id);
+            return (
+                <button
+                    key={e._id}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={`Episode ${e.episode_number}`}
+                    title={`${e.title || `Episode ${e.episode_number}`} · ${STATE_LABEL[e.videoState]}`}
+                    onClick={() => toggle(e._id)}
+                    className={cn('rounded-lg border py-1.5 font-mono text-xs transition', on ? 'border-cyan bg-cyan/20 text-cyan' : 'border-line text-ink-muted hover:border-cyan/50')}
+                >
+                  {e.episode_number}
+                  <span className={cn('mx-auto mt-0.5 block h-1 w-1 rounded-full', e.videoState === 'READY' ? 'bg-mint' : 'bg-transparent')} />
+                </button>
+            );
+          })}
+        </div>
+        <p className="mt-1 text-xs text-ink-dim">A green dot means the episode already has a video; the link is added next to it.</p>
+      </div>
+  );
+}
+
+/**
+ * Adds a link or an embed. For a series it can go on many episodes at once:
+ * mode 'many' starts with none chosen and tells links and embeds apart itself.
+ */
+function LinkModal({ episode, mode, title, seasons, onClose, onDone }: { episode: CatalogEpisode | null; mode: 'link' | 'embed' | 'many'; title: string; /** Given for a series only. */ seasons?: CatalogDetail['seasons']; onClose: () => void; onDone: () => void }) {
+  const many = mode === 'many';
   const toast = useToast();
   const [url, setUrl] = useState('');
   const [lang, setLang] = useState('ja');
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(episode ? [episode._id] : []));
+  const [choosing, setChoosing] = useState(many);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const kind = useMemo(() => {
     const p = url.split(/[?#]/)[0]!.toLowerCase();
     return p.endsWith('.m3u8') ? 'HLS' : p.endsWith('.mpd') ? 'DASH' : /\.(mp4|m4v)$/.test(p) ? 'MP4' : null;
   }, [url]);
+  const embed = many ? !kind : mode === 'embed';
+  const isUrl = /^https?:\/\/\S+$/i.test(url.trim());
 
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const body = { url: url.trim(), languageCode: lang };
-      if (embed) await catalogApi.addEmbed(episode._id, body);
-      else await catalogApi.addLink(episode._id, body);
-      toast(embed ? "Embed added: users watch it in the partner's player" : 'Link added: users can watch it now');
+      const ids = [...chosen];
+      const body = { url: url.trim(), languageCode: lang, ...(ids.length > 1 && { episodeIds: ids }) };
+      const out = embed ? await catalogApi.addEmbed(ids[0]!, body) : await catalogApi.addLink(ids[0]!, body);
+      if (ids.length > 1 && out.episodes !== ids.length) toast('Only one episode got the link: the backend needs to be redeployed first.', 'error');
+      else if (ids.length > 1) toast(`${embed ? 'Embed' : 'Link'} added to ${ids.length} episodes`);
+      else toast(embed ? "Embed added: users watch it in the partner's player" : 'Link added: users can watch it now');
       onDone();
       onClose();
     } catch (e) {
@@ -749,20 +852,27 @@ function LinkModal({ episode, mode, title, onClose, onDone }: { episode: Catalog
       <Modal
           open
           onClose={onClose}
-          title={`${embed ? 'Official embed' : 'Add a link'} · ${title}${episode.episode_number ? ` · EP ${episode.episode_number}` : ''}`}
+          title={many ? `One link for many episodes · ${title}` : `${embed ? 'Official embed' : 'Add a link'} · ${title}${episode?.episode_number ? ` · EP ${episode.episode_number}` : ''}`}
           footer={
             <>
               <button type="button" className="btn-ghost" onClick={onClose}>
                 Cancel
               </button>
-              <button type="submit" form="link-form" className="btn-primary" disabled={busy || (embed ? !/^https?:\/\/\S+$/i.test(url.trim()) || !!kind : !kind)}>
-                {busy ? 'Saving…' : embed ? 'Add embed' : 'Add link'}
+              <button type="submit" form="link-form" className="btn-primary" disabled={busy || !chosen.size || (many ? !isUrl : embed ? !isUrl || !!kind : !kind)}>
+                {busy ? 'Saving…' : `${embed && !many ? 'Add embed' : 'Add link'}${chosen.size > 1 ? ` to ${chosen.size} episodes` : ''}`}
               </button>
             </>
           }
       >
         <form id="link-form" onSubmit={submit} className="space-y-4">
-          {embed ? (
+          {many ? (
+              <Field
+                  label="Link"
+                  hint={kind ? `Recognised as ${kind}. Mangawy plays it in its own player.` : "A player page, or a video file (.m3u8, .mpd or .mp4). A player page opens in the partner's own player."}
+              >
+                <input className="input font-mono text-xs" placeholder="https://partner.example.com/embed/season-1" value={url} onChange={(e) => setUrl(e.target.value)} required autoFocus />
+              </Field>
+          ) : embed ? (
               <Field
                   label="Embed link"
                   hint={
@@ -778,6 +888,13 @@ function LinkModal({ episode, mode, title, onClose, onDone }: { episode: Catalog
                 <input className="input font-mono text-xs" placeholder="https://cdn.example.com/show/ep01/master.m3u8" value={url} onChange={(e) => setUrl(e.target.value)} required autoFocus />
               </Field>
           )}
+          {seasons && (choosing ? (
+              <EpisodeChooser seasons={seasons} value={chosen} onChange={setChosen} />
+          ) : (
+              <button type="button" className="btn-ghost btn-sm" onClick={() => setChoosing(true)}>
+                <ListChecks className="h-3.5 w-3.5" /> Use this link for more episodes
+              </button>
+          ))}
           <Field label="Audio language">
             <select className="input" value={lang} onChange={(e) => setLang(e.target.value)}>
               {LANGS.map(([code, name]) => (
