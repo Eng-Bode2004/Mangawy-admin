@@ -338,7 +338,7 @@ function UploadHistory({ data, onAssign }: { data: ReturnType<typeof useApi<Awai
                   <td className="pr-3">
                     <StatusBadge status={u.status} />
                     {u.stage && <span className="ml-1 font-mono text-[11px] text-ink-dim">{u.stage}</span>}
-                    {u.error && <p className="mt-1 max-w-[18rem] text-xs text-rose">{u.error}</p>}
+                    {u.error && <p className={`mt-1 max-w-[18rem] text-xs ${u.resumeAt ? 'text-amber' : 'text-rose'}`}>{u.error}{u.resumeAt && ` Expected: ${fmt.dateTime(u.resumeAt)}.`}</p>}
                     {u.status === 'NEEDS_REVIEW' && <p className="mt-1 max-w-[18rem] text-xs text-amber">{u.match.reasons.map((r) => REASONS[r] ?? r).join(' · ')}</p>}
                   </td>
                   <td className="pr-3 font-mono text-[11px] text-ink-dim">{fmt.ago(u.createdAt)}</td>

@@ -262,12 +262,14 @@ function TitleDrawer({ id, uploadsOff, onRights, onClose, onChanged, onDeleted }
   const toast = useToast();
   const uploads = useUploads();
   // Re-read while anything for this title is uploading or processing.
-  const busy = d?.seasons.some((s) => s.episodes.some((e) => e.videoState === 'PROCESSING' || uploads.forEpisode(e._id).some((u) => ['starting', 'uploading', 'finishing'].includes(u.state))));
+  const busy = d?.seasons.some((s) => s.episodes.some((e) => (e.videoState === 'PROCESSING' && !e.upload?.resumeAt) || uploads.forEpisode(e._id).some((u) => ['starting', 'uploading', 'finishing'].includes(u.state))));
+  // Waiting for MEGA takes hours: once a minute is enough.
+  const waiting = d?.seasons.some((s) => s.episodes.some((e) => e.upload?.resumeAt));
   useEffect(() => {
-    if (!busy) return;
-    const t = setInterval(detail.reload, 5000);
+    if (!busy && !waiting) return;
+    const t = setInterval(detail.reload, busy ? 5000 : 60_000);
     return () => clearInterval(t);
-  }, [busy, detail.reload]);
+  }, [busy, waiting, detail.reload]);
 
   const refresh = () => {
     detail.reload();
@@ -525,7 +527,7 @@ function EpisodeRow({ e, uses, movie, name, onLink, onChanged, onDeleted }: { e:
   const hasVideo = e.assets.some((a) => a.is_active);
   const [mega, setMega] = useState(false);
   // An import from MEGA runs on the server: its progress comes from there, not from this page.
-  const fromMega = !live && e.upload?.source === 'MEGA' && e.videoState === 'PROCESSING' ? e.upload : null;
+  const fromMega = !live && e.upload?.source === 'MEGA' && (e.videoState === 'PROCESSING' || e.upload.resumeAt) ? e.upload : null;
 
   const pick = (files: FileList | null) => {
     const list = [...(files ?? [])];
@@ -578,10 +580,10 @@ function EpisodeRow({ e, uses, movie, name, onLink, onChanged, onDeleted }: { e:
             <div className="mt-2 pl-[3.75rem]">
               <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
                 <span className="truncate text-ink-muted">{fromMega.fileName}</span>
-                <span className="shrink-0 text-ink-dim">{fromMega.status === 'UPLOADING' ? `Downloading from MEGA · ${fromMega.percent}%` : `Processing (${fromMega.status.toLowerCase()})`}</span>
+                <span className="shrink-0 text-ink-dim">{fromMega.resumeAt ? `Waiting for MEGA · ${fromMega.percent}%` : fromMega.status === 'UPLOADING' ? `Downloading from MEGA · ${fromMega.percent}%` : `Processing (${fromMega.status.toLowerCase()})`}</span>
               </div>
               {fromMega.status === 'UPLOADING' && <Progress value={fromMega.percent} />}
-              {e.uploadError && <p className="break-words text-[11px] text-amber">{e.uploadError}</p>}
+              {e.uploadError && <p className="break-words text-[11px] text-amber">{e.uploadError}{fromMega.resumeAt && ` Expected: ${fmt.dateTime(fromMega.resumeAt)}.`}</p>}
             </div>
         )}
         {mega && <MegaModal episode={e} title={name} replace={hasVideo} onClose={() => setMega(false)} onDone={onChanged} />}

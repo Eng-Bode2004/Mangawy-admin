@@ -519,6 +519,8 @@ export interface UploadDto {
   totalChunks: number;
   receivedChunks: number[];
   bytesReceived: number;
+  /** Waiting for MEGA's download limit; continues by itself then. */
+  resumeAt?: string | null;
   sha256: string | null;
   duplicateOf: string | null;
   match: {
@@ -644,7 +646,7 @@ export interface CatalogEpisode {
   uploadId: string | null;
   uploadError: string | null;
   /** The episode's latest upload (missing on older backends). */
-  upload?: { status: UploadDto['status']; source: 'BROWSER' | 'MEGA'; fileName: string; percent: number } | null;
+  upload?: { status: UploadDto['status']; source: 'BROWSER' | 'MEGA'; fileName: string; percent: number; /** Waiting for MEGA's download limit; continues by itself then. */ resumeAt?: string | null } | null;
   assets: EpisodeAsset[];
   subtitles: string[];
 }
