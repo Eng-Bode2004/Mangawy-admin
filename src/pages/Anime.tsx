@@ -262,7 +262,7 @@ function TitleDrawer({ id, uploadsOff, onRights, onClose, onChanged, onDeleted }
   const toast = useToast();
   const uploads = useUploads();
   // Re-read while anything for this title is uploading or processing.
-  const busy = d?.seasons.some((s) => s.episodes.some((e) => (e.videoState === 'PROCESSING' && !e.upload?.resumeAt) || uploads.forEpisode(e._id).some((u) => ['starting', 'uploading', 'finishing'].includes(u.state))));
+  const busy = d?.seasons.some((s) => s.episodes.some((e) => ((e.videoState === 'PROCESSING' || IMPORTING.includes(e.upload?.status ?? '')) && !e.upload?.resumeAt) || uploads.forEpisode(e._id).some((u) => ['starting', 'uploading', 'finishing'].includes(u.state))));
   // Waiting for MEGA takes hours: once a minute is enough.
   const waiting = d?.seasons.some((s) => s.episodes.some((e) => e.upload?.resumeAt));
   useEffect(() => {
@@ -527,7 +527,7 @@ function EpisodeRow({ e, uses, movie, name, onLink, onChanged, onDeleted }: { e:
   const hasVideo = e.assets.some((a) => a.is_active);
   const [remote, setRemote] = useState<RemoteKind | null>(null);
   // An import from a link runs on the server: its progress comes from there, not from this page.
-  const importing = !live && (e.upload?.source === 'MEGA' || e.upload?.source === 'MP4') && (e.videoState === 'PROCESSING' || e.upload.resumeAt) ? e.upload : null;
+  const importing = !live && (e.upload?.source === 'MEGA' || e.upload?.source === 'MP4') && IMPORTING.includes(e.upload.status) ? e.upload : null;
 
   const pick = (files: FileList | null) => {
     const list = [...(files ?? [])];
@@ -586,10 +586,34 @@ function EpisodeRow({ e, uses, movie, name, onLink, onChanged, onDeleted }: { e:
                 <span className="shrink-0 text-ink-dim">{importing.resumeAt ? `Waiting for MEGA · ${importing.percent}%` : importing.status === 'UPLOADING' ? `${importing.source === 'MP4' ? 'Downloading the MP4' : 'Downloading from MEGA'} · ${importing.percent}%` : `Processing (${importing.status.toLowerCase()})`}</span>
               </div>
               {importing.status === 'UPLOADING' && <Progress value={importing.percent} />}
+              {importing.status === 'UPLOADING' && e.uploadId && (
+                  <div className="mt-1.5 flex gap-4 text-xs">
+                    {importing.source === 'MP4' && (
+                        <button type="button" className="text-cyan hover:underline" onClick={() => setRemote('MP4')}>
+                          Change link
+                        </button>
+                    )}
+                    <ConfirmButton
+                        label="Cancel import"
+                        danger
+                        className="text-ink-dim hover:text-rose"
+                        confirm="Stop this import? What was already downloaded is deleted."
+                        onConfirm={async () => {
+                          try {
+                            await importApi.cancel(e.uploadId!);
+                            toast('Import cancelled');
+                          } catch (err) {
+                            toast(errorText(err), 'error');
+                          }
+                          onChanged();
+                        }}
+                    />
+                  </div>
+              )}
               {e.uploadError && <p className="break-words text-[11px] text-amber">{e.uploadError}{importing.resumeAt && ` Expected: ${fmt.dateTime(importing.resumeAt)}.`}</p>}
             </div>
         )}
-        {remote && <RemoteModal kind={remote} episode={e} title={name} replace={hasVideo} onClose={() => setRemote(null)} onDone={onChanged} />}
+        {remote && <RemoteModal kind={remote} episode={e} title={name} replace={hasVideo} change={remote === 'MP4' && importing?.source === 'MP4'} onClose={() => setRemote(null)} onDone={onChanged} />}
         {live && <UploadLine item={live} off={e.assets.some((a) => a.source === 'UPLOAD' && a.is_active && !a.providerActive)} />}
         {/* Also when a link already plays: the failed upload must not go unnoticed. */}
         {e.uploadError && !live && !importing && <p className="mt-2 break-words pl-[3.75rem] text-xs text-rose">Last upload: {e.uploadError}</p>}
@@ -694,6 +718,10 @@ function UploadLine({ item, off }: { item: UploadItem; off: boolean }) {
 }
 
 type RemoteKind = 'MEGA' | 'MP4';
+/** An import from a link that has not finished. */
+const IMPORTING = ['UPLOADING', 'UPLOADED', 'INSPECTING', 'QUEUED', 'PROCESSING'];
+/** The MP4 link last sent per episode, so it can be corrected instead of typed again. Only until the page is reloaded: the server never gives it back. */
+const sentLinks = new Map<string, string>();
 /** The two kinds of link the server downloads a video from. */
 const REMOTE = {
   MEGA: {
@@ -721,9 +749,9 @@ const REMOTE = {
   },
 };
 
-function RemoteModal({ kind, episode, title, replace, onClose, onDone }: { kind: RemoteKind; episode: CatalogEpisode; title: string; replace: boolean; onClose: () => void; onDone: () => void }) {
+function RemoteModal({ kind, episode, title, replace, change, onClose, onDone }: { kind: RemoteKind; episode: CatalogEpisode; title: string; replace: boolean; /** Another MP4 link is downloading: the new one takes its place. */ change: boolean; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
-  const [url, setUrl] = useState('');
+  const [url, setUrl] = useState(() => (kind === 'MP4' ? sentLinks.get(episode._id) ?? '' : ''));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const x = REMOTE[kind];
@@ -735,6 +763,7 @@ function RemoteModal({ kind, episode, title, replace, onClose, onDone }: { kind:
     setError(null);
     try {
       const out = await x.send(episode._id, { url: url.trim(), replaceExisting: replace });
+      if (kind === 'MP4') sentLinks.set(episode._id, url.trim());
       toast(x.started(out.upload.fileName), 'info');
       onDone();
       onClose();
@@ -749,22 +778,23 @@ function RemoteModal({ kind, episode, title, replace, onClose, onDone }: { kind:
       <Modal
           open
           onClose={onClose}
-          title={`${x.title} · ${title}`}
+          title={`${change ? 'Change the MP4 link' : x.title} · ${title}`}
           footer={
             <>
               <button type="button" className="btn-ghost" onClick={onClose}>
                 Cancel
               </button>
               <button type="submit" form="remote-form" className="btn-primary" disabled={busy || !looksRight}>
-                {busy ? 'Checking the link…' : x.button}
+                {busy ? 'Checking the link…' : change ? 'Use this link' : x.button}
               </button>
             </>
           }
       >
         <form id="remote-form" onSubmit={submit} className="space-y-4">
           <Field label={x.label} hint={url.trim() && !looksRight ? x.wrong : x.hint}>
-            <input className="input font-mono text-xs" placeholder={x.placeholder} value={url} onChange={(e) => setUrl(e.target.value)} required autoFocus />
+            <input className="input font-mono text-xs" placeholder={x.placeholder} value={url} onChange={(e) => setUrl(e.target.value)} onFocus={(e) => e.target.select()} required autoFocus />
           </Field>
+          {change && <p className="text-xs text-amber">The current download stops and this link is used instead.</p>}
           {replace && <p className="text-xs text-amber">This episode already has a video: the imported one replaces it when it is ready.</p>}
           {error && <ErrorBox message={error} />}
           <p className="flex items-center gap-1.5 text-xs text-ink-dim">
