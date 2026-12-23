@@ -510,8 +510,8 @@ export interface UploadDto {
   id: string;
   batchId: string;
   status: 'UPLOADING' | 'UPLOADED' | 'INSPECTING' | 'NEEDS_REVIEW' | 'QUEUED' | 'PROCESSING' | 'READY' | 'FAILED' | 'DUPLICATE' | 'CANCELLED' | 'EXPIRED';
-  /** MEGA: the server downloads the file itself (missing on older backends). */
-  source?: 'BROWSER' | 'MEGA';
+  /** MEGA, MP4 (a direct link): the server downloads the file itself (missing on older backends). */
+  source?: 'BROWSER' | 'MEGA' | 'MP4';
   fileName: string;
   relativePath: string;
   sizeBytes: number;
@@ -589,6 +589,8 @@ export const importApi = {
   cancel: (id: string) => session.call<UploadDto>('DELETE', `/admin/import/uploads/${id}`),
   /** Import from MEGA: the server downloads the file, then processes it like an upload. */
   mega: (episodeId: string, body: { url: string; replaceExisting?: boolean }) => session.call<{ upload: UploadDto; resumed: boolean }>('POST', `/admin/import/episodes/${episodeId}/mega`, body),
+  /** Upload MP4: the server downloads the file behind a direct link, then processes it like an upload. */
+  mp4: (episodeId: string, body: { url: string; replaceExisting?: boolean }) => session.call<{ upload: UploadDto; resumed: boolean }>('POST', `/admin/import/episodes/${episodeId}/mp4`, body),
   /** Deletes the uploaded video of an episode, including its files in storage. */
   deleteVideo: (episodeId: string) => session.call<{ deletedVideos: number; freedBytes: number; otherSources: number }>('DELETE', `/admin/import/episodes/${episodeId}/video`),
   rematch: (ids?: string[]) => session.call<{ checked: number; changed: number; queued: number }>('POST', '/admin/import/uploads/rematch', { ids }),
@@ -646,7 +648,7 @@ export interface CatalogEpisode {
   uploadId: string | null;
   uploadError: string | null;
   /** The episode's latest upload (missing on older backends). */
-  upload?: { status: UploadDto['status']; source: 'BROWSER' | 'MEGA'; fileName: string; percent: number; /** Waiting for MEGA's download limit; continues by itself then. */ resumeAt?: string | null } | null;
+  upload?: { status: UploadDto['status']; source: 'BROWSER' | 'MEGA' | 'MP4'; fileName: string; percent: number; /** Waiting for MEGA's download limit; continues by itself then. */ resumeAt?: string | null } | null;
   assets: EpisodeAsset[];
   subtitles: string[];
 }

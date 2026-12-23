@@ -25,7 +25,7 @@ function span(from: string | null | undefined, to: string | null | undefined) {
 /** How long each step took, so a slow one can be spotted. */
 function timings(u: UploadDto) {
   const sent = span(u.createdAt, u.uploadedAt);
-  const sending = u.source === 'MEGA' ? 'Download from MEGA' : 'Upload';
+  const sending = u.source === 'MEGA' ? 'Download from MEGA' : u.source === 'MP4' ? 'Download' : 'Upload';
   if (u.status === 'READY') {
     const parts = [sent && `${sending} ${sent}`, span(u.uploadedAt, u.processingStartedAt) && `checks ${span(u.uploadedAt, u.processingStartedAt)}`, span(u.processingStartedAt, u.completedAt) && `conversion ${span(u.processingStartedAt, u.completedAt)}`];
     return parts.filter(Boolean).join(' · ') || null;
@@ -110,8 +110,8 @@ export function RecentUploads({ overview, refreshKey, onOpen, onDeleted }: { ove
                   <span className="text-ink-muted">No matching title</span>
                 )}
                 <span className="min-w-0 max-w-[18rem] truncate text-xs text-ink-dim" title={u.fileName}>{u.fileName}</span>
-                {u.source === 'MEGA' && <span className="chip border-violet/40 text-violet-soft">MEGA</span>}
-                {u.status === 'UPLOADING' && <span className="text-xs text-ink-dim">{Math.round((u.bytesReceived / Math.max(1, u.sizeBytes)) * 100)}% {u.source === 'MEGA' ? 'downloaded from MEGA' : 'received'}</span>}
+                {(u.source === 'MEGA' || u.source === 'MP4') && <span className="chip border-violet/40 text-violet-soft">{u.source === 'MP4' ? 'MP4 link' : 'MEGA'}</span>}
+                {u.status === 'UPLOADING' && <span className="text-xs text-ink-dim">{Math.round((u.bytesReceived / Math.max(1, u.sizeBytes)) * 100)}% {u.source === 'MEGA' ? 'downloaded from MEGA' : u.source === 'MP4' ? 'downloaded' : 'received'}</span>}
                 <span className="ml-auto font-mono text-[11px] text-ink-dim">{fmt.ago(u.createdAt)}</span>
                 {u.status === 'READY' && u.match.episodeId && (
                   <DeleteVideoButton

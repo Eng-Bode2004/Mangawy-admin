@@ -12,7 +12,7 @@ import { ConfirmButton, Drawer, Empty, ErrorBox, Field, Loading, Modal, PageHead
 
 /////////////////////////////------------------------------New Feature { Reset } ---------------------------
 // Old Version import { CheckCircle2, ChevronLeft, ChevronRight, Clapperboard, ExternalLink, Film, Link2, MonitorPlay, Search, Sparkles, Trash2, Tv, Upload, Users, X } from 'lucide-react';
-import { CheckCircle2, ChevronLeft, ChevronRight, Clapperboard, CloudDownload, ExternalLink, Film, Link2, ListChecks, MonitorPlay, RotateCcw, Search, Sparkles, Trash2, Tv, Upload, Users, X } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Clapperboard, CloudDownload, ExternalLink, FileVideo, Film, Link2, ListChecks, MonitorPlay, RotateCcw, Search, Sparkles, Trash2, Tv, Upload, Users, X } from 'lucide-react';
 //----------------------------------------------------------------------------------------------------------------------
 
 
@@ -525,9 +525,9 @@ function EpisodeRow({ e, uses, movie, name, onLink, onChanged, onDeleted }: { e:
   const mine = uploads.forEpisode(e._id).filter((u) => u.state !== 'cancelled');
   const live = mine.at(-1);
   const hasVideo = e.assets.some((a) => a.is_active);
-  const [mega, setMega] = useState(false);
-  // An import from MEGA runs on the server: its progress comes from there, not from this page.
-  const fromMega = !live && e.upload?.source === 'MEGA' && (e.videoState === 'PROCESSING' || e.upload.resumeAt) ? e.upload : null;
+  const [remote, setRemote] = useState<RemoteKind | null>(null);
+  // An import from a link runs on the server: its progress comes from there, not from this page.
+  const importing = !live && (e.upload?.source === 'MEGA' || e.upload?.source === 'MP4') && (e.videoState === 'PROCESSING' || e.upload.resumeAt) ? e.upload : null;
 
   const pick = (files: FileList | null) => {
     const list = [...(files ?? [])];
@@ -548,7 +548,7 @@ function EpisodeRow({ e, uses, movie, name, onLink, onChanged, onDeleted }: { e:
       <li className="px-4 py-3">
         <div className="flex flex-wrap items-center gap-3">
           <span className="w-12 shrink-0 font-mono text-xs text-ink-dim">{movie ? 'Film' : `EP ${e.episode_number}`}</span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-[9rem] flex-1">
             <p className="truncate text-sm text-ink">{e.title || (movie ? 'Full movie' : `Episode ${e.episode_number}`)}</p>
             <p className="text-xs text-ink-dim">
               {e.duration_seconds ? `${Math.round(e.duration_seconds / 60)} min` : ''}
@@ -570,26 +570,29 @@ function EpisodeRow({ e, uses, movie, name, onLink, onChanged, onDeleted }: { e:
           <button type="button" className="btn-ghost btn-sm" onClick={() => onLink('embed')} title="Show a partner's own player for this episode">
             <MonitorPlay className="h-3.5 w-3.5" /> Official embed
           </button>
-          <button type="button" className="btn-ghost btn-sm" onClick={() => setMega(true)} disabled={!!fromMega} title="The server downloads the video from a MEGA link">
+          <button type="button" className="btn-ghost btn-sm" onClick={() => setRemote('MP4')} disabled={!!importing} title="The server downloads the video from a direct .mp4 link">
+            <FileVideo className="h-3.5 w-3.5" /> Upload MP4
+          </button>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => setRemote('MEGA')} disabled={!!importing} title="The server downloads the video from a MEGA link">
             <CloudDownload className="h-3.5 w-3.5" /> From MEGA
           </button>
           {e.assets.some((a) => a.source === 'UPLOAD') && <DeleteVideoButton episodeId={e._id} name={name} onDone={onDeleted} />}
         </div>
 
-        {fromMega && (
+        {importing && (
             <div className="mt-2 pl-[3.75rem]">
               <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
-                <span className="truncate text-ink-muted">{fromMega.fileName}</span>
-                <span className="shrink-0 text-ink-dim">{fromMega.resumeAt ? `Waiting for MEGA · ${fromMega.percent}%` : fromMega.status === 'UPLOADING' ? `Downloading from MEGA · ${fromMega.percent}%` : `Processing (${fromMega.status.toLowerCase()})`}</span>
+                <span className="truncate text-ink-muted">{importing.fileName}</span>
+                <span className="shrink-0 text-ink-dim">{importing.resumeAt ? `Waiting for MEGA · ${importing.percent}%` : importing.status === 'UPLOADING' ? `${importing.source === 'MP4' ? 'Downloading the MP4' : 'Downloading from MEGA'} · ${importing.percent}%` : `Processing (${importing.status.toLowerCase()})`}</span>
               </div>
-              {fromMega.status === 'UPLOADING' && <Progress value={fromMega.percent} />}
-              {e.uploadError && <p className="break-words text-[11px] text-amber">{e.uploadError}{fromMega.resumeAt && ` Expected: ${fmt.dateTime(fromMega.resumeAt)}.`}</p>}
+              {importing.status === 'UPLOADING' && <Progress value={importing.percent} />}
+              {e.uploadError && <p className="break-words text-[11px] text-amber">{e.uploadError}{importing.resumeAt && ` Expected: ${fmt.dateTime(importing.resumeAt)}.`}</p>}
             </div>
         )}
-        {mega && <MegaModal episode={e} title={name} replace={hasVideo} onClose={() => setMega(false)} onDone={onChanged} />}
+        {remote && <RemoteModal kind={remote} episode={e} title={name} replace={hasVideo} onClose={() => setRemote(null)} onDone={onChanged} />}
         {live && <UploadLine item={live} off={e.assets.some((a) => a.source === 'UPLOAD' && a.is_active && !a.providerActive)} />}
         {/* Also when a link already plays: the failed upload must not go unnoticed. */}
-        {e.uploadError && !live && !fromMega && <p className="mt-2 break-words pl-[3.75rem] text-xs text-rose">Last upload: {e.uploadError}</p>}
+        {e.uploadError && !live && !importing && <p className="mt-2 break-words pl-[3.75rem] text-xs text-rose">Last upload: {e.uploadError}</p>}
         {e.videoState === 'NEEDS_REVIEW' && <p className="mt-2 text-xs text-amber">An upload for this episode is waiting in Import &amp; Upload → Review.</p>}
 
         {e.assets.length > 0 && (
@@ -690,20 +693,49 @@ function UploadLine({ item, off }: { item: UploadItem; off: boolean }) {
   );
 }
 
-function MegaModal({ episode, title, replace, onClose, onDone }: { episode: CatalogEpisode; title: string; replace: boolean; onClose: () => void; onDone: () => void }) {
+type RemoteKind = 'MEGA' | 'MP4';
+/** The two kinds of link the server downloads a video from. */
+const REMOTE = {
+  MEGA: {
+    title: 'Import from MEGA',
+    label: 'MEGA link',
+    placeholder: 'https://mega.nz/file/AbCdEfGh#…',
+    ok: /mega\.(nz|co\.nz|io)\/.+#/i,
+    hint: 'mega.nz/file/… or mega.nz/embed/…, with the key after #. One video file, not a folder.',
+    wrong: 'Paste the whole link of one file, with the key after #.',
+    send: importApi.mega,
+    button: 'Import',
+    started: (file: string) => `Downloading ${file} from MEGA on the server`,
+  },
+  MP4: {
+    title: 'Upload MP4 from a link',
+    label: 'MP4 link',
+    placeholder: 'https://example.com/videos/episode-12.mp4',
+    // The server checks what the link really holds: some direct links do not end in .mp4.
+    ok: /^https?:\/\/[^/\s]+\/\S+$/i,
+    hint: 'The direct link of one video file. It usually ends in .mp4.',
+    wrong: 'Paste the whole link, starting with https://.',
+    send: importApi.mp4,
+    button: 'Upload',
+    started: (file: string) => `Downloading ${file} on the server`,
+  },
+};
+
+function RemoteModal({ kind, episode, title, replace, onClose, onDone }: { kind: RemoteKind; episode: CatalogEpisode; title: string; replace: boolean; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const looksRight = /mega\.(nz|co\.nz|io)\/.+#/i.test(url.trim());
+  const x = REMOTE[kind];
+  const looksRight = x.ok.test(url.trim());
 
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const out = await importApi.mega(episode._id, { url: url.trim(), replaceExisting: replace });
-      toast(`Downloading ${out.upload.fileName} from MEGA on the server`, 'info');
+      const out = await x.send(episode._id, { url: url.trim(), replaceExisting: replace });
+      toast(x.started(out.upload.fileName), 'info');
       onDone();
       onClose();
     } catch (e) {
@@ -717,21 +749,21 @@ function MegaModal({ episode, title, replace, onClose, onDone }: { episode: Cata
       <Modal
           open
           onClose={onClose}
-          title={`Import from MEGA · ${title}`}
+          title={`${x.title} · ${title}`}
           footer={
             <>
               <button type="button" className="btn-ghost" onClick={onClose}>
                 Cancel
               </button>
-              <button type="submit" form="mega-form" className="btn-primary" disabled={busy || !looksRight}>
-                {busy ? 'Checking the link…' : 'Import'}
+              <button type="submit" form="remote-form" className="btn-primary" disabled={busy || !looksRight}>
+                {busy ? 'Checking the link…' : x.button}
               </button>
             </>
           }
       >
-        <form id="mega-form" onSubmit={submit} className="space-y-4">
-          <Field label="MEGA link" hint={url.trim() && !looksRight ? 'Paste the whole link of one file, with the key after #.' : 'mega.nz/file/… or mega.nz/embed/…, with the key after #. One video file, not a folder.'}>
-            <input className="input font-mono text-xs" placeholder="https://mega.nz/file/AbCdEfGh#…" value={url} onChange={(e) => setUrl(e.target.value)} required autoFocus />
+        <form id="remote-form" onSubmit={submit} className="space-y-4">
+          <Field label={x.label} hint={url.trim() && !looksRight ? x.wrong : x.hint}>
+            <input className="input font-mono text-xs" placeholder={x.placeholder} value={url} onChange={(e) => setUrl(e.target.value)} required autoFocus />
           </Field>
           {replace && <p className="text-xs text-amber">This episode already has a video: the imported one replaces it when it is ready.</p>}
           {error && <ErrorBox message={error} />}
