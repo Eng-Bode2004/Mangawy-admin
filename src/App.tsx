@@ -19,7 +19,7 @@ const AnimeImport = lazy(() => import('./pages/AnimeImport'));
 const Anime = lazy(() => import('./pages/Anime'));
 const Catalog = lazy(() => import('./pages/sample/Catalog'));
 const Characters = lazy(() => import('./pages/sample/Characters'));
-const Curation = lazy(() => import('./pages/sample/Curation'));
+const Homepage = lazy(() => import('./pages/Homepage'));
 const Community = lazy(() => import('./pages/sample/Community'));
 const AI = lazy(() => import('./pages/sample/AI'));
 const Finance = lazy(() => import('./pages/sample/Finance'));
@@ -45,7 +45,7 @@ export default function App() {
           <Route path="/import" element={<AnimeImport />} />
           <Route path="/manga" element={<Catalog key="manga" kind="manga" />} />
           <Route path="/characters" element={<Characters />} />
-          <Route path="/curation" element={<Curation />} />
+          <Route path="/curation" element={<Homepage />} />
           <Route path="/shops" element={<Shops />} />
           <Route path="/users" element={<Users />} />
           <Route path="/roles" element={<Roles />} />

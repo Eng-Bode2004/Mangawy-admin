@@ -169,15 +169,6 @@ export const campaigns = [
   { id: 'c4', name: 'We miss you! 7 new episodes', channel: 'Push', audience: 'Inactive 14d', reach: 22100, openRate: 18, status: 'SENT' as const, at: daysAgo(9) },
 ];
 
-export const curation = [
-  { id: 'hero', name: 'Hero carousel', items: anime.filter((a) => a.featured).map((a) => a.title).slice(0, 4), visible: true },
-  { id: 'trending', name: 'Trending now', items: [...anime].sort((a, b) => b.views - a.views).slice(0, 6).map((a) => a.title), visible: true },
-  { id: 'new-ep', name: 'New episodes', items: anime.filter((a) => a.status === 'ONGOING').slice(0, 6).map((a) => a.title), visible: true },
-  { id: 'manga-hot', name: 'Hot manga', items: [...manga].sort((a, b) => b.favorites - a.favorites).slice(0, 6).map((a) => a.title), visible: true },
-  { id: 'egypt', name: 'Made for Egypt 🇪🇬', items: ['Wolf of Cairo', 'Cafe at World’s End', 'Hero Rental Inc.'], visible: true },
-  { id: 'shop', name: 'Shop this anime', items: ['Figures', 'Hoodies', 'Posters'], visible: false },
-];
-
 export const analytics = {
   retention: ['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Week 5', 'Week 6'].map((cohort, i) => ({
     cohort,
@@ -227,4 +218,4 @@ export const apiKeys = [
 
 export const backups = Array.from({ length: 6 }, (_, i) => ({ id: `bk-${i}`, at: daysAgo(i), sizeMb: 820 - i * 14, status: i === 3 ? ('FAILED' as const) : ('COMPLETED' as const), kind: i % 3 === 0 ? 'Full' : 'Incremental' }));
 
-export const SAMPLE = { anime, manga, characters, revenue, plans, transactions, coupons, reports, aiAgents, aiUsage, campaigns, curation, analytics, featureFlags, apiKeys, backups };
+export const SAMPLE = { anime, manga, characters, revenue, plans, transactions, coupons, reports, aiAgents, aiUsage, campaigns, analytics, featureFlags, apiKeys, backups };

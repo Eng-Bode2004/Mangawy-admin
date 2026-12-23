@@ -21,7 +21,7 @@ export const NAV: NavItem[] = [
   { path: '/streaming', label: 'Streaming', icon: Radio, group: 'Content', live: true, keywords: 'providers licenses agreements playback anilist import video catalogue failures' },
   { path: '/manga', label: 'Manga', icon: BookOpen, group: 'Content', live: false, keywords: 'chapters pages reader webtoon' },
   { path: '/characters', label: 'Characters', icon: Sparkles, group: 'Content', live: false, keywords: 'cast voice actors popularity' },
-  { path: '/curation', label: 'Homepage', icon: LayoutTemplate, group: 'Content', live: false, keywords: 'hero banners curation collections featured' },
+  { path: '/curation', label: 'Homepage', icon: LayoutTemplate, group: 'Content', live: true, keywords: 'home page hero banner curation arrange order series movies featured' },
   { path: '/shops', label: 'Shops', icon: Store, group: 'People', live: true, keywords: 'merchants owners sellers approve activate verify reject products orders sales revenue analytics stores' },
   { path: '/users', label: 'Users', icon: Users, group: 'People', live: true, keywords: 'accounts ban suspend members' },
   { path: '/roles', label: 'Roles & Access', icon: KeyRound, group: 'People', live: true, keywords: 'rbac permissions moderators' },

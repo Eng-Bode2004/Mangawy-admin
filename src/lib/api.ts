@@ -2,6 +2,8 @@
 // /admin/auth (password → emailed code → authenticator code) and gets an
 // admin-dashboard session, which every /admin route requires.
 
+import type { HomeLayout, toRequest } from './homeLayout';
+
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ?? 'https://mangawy-backend-mangawy.cloud.thalmet.com/api/v1';
 
 /** Where requests really go: VITE_API_URL, or (when that is a relative path) the dev proxy's target. */
@@ -705,6 +707,11 @@ export interface ImportStreamJob {
   finishedAt: string | null;
 }
 export const catalogApi = {
+  home: () =>
+    session.call<HomeLayout>('GET', '/admin/catalog/home').catch((e) => {
+      throw e instanceof ApiError && e.status === 404 ? new ApiError(404, e.code, 'The server does not have this feature yet. Redeploy the backend, then try again.') : e;
+    }),
+  saveHome: (body: ReturnType<typeof toRequest>) => session.call<HomeLayout>('PUT', '/admin/catalog/home', body),
   list: (q: CatalogQuery) => session.call<CatalogList>('GET', `/admin/catalog/anime${qs({ ...q })}`),
   detail: (id: string) => session.call<CatalogDetail>('GET', `/admin/catalog/anime/${id}`),
   setPublished: (id: string, isPublished: boolean) => session.call('PATCH', `/admin/catalog/anime/${id}`, { is_published: isPublished }),
