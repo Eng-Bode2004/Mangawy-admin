@@ -1,5 +1,5 @@
 import {
-  Activity, BarChart3, CloudUpload, Radio, Bell, Bot, Clapperboard, Crown, LayoutDashboard, LayoutTemplate, MessagesSquare, ScrollText, Settings2, ShieldCheck, Sparkles, Users, BookOpen, KeyRound, Store,
+  Activity, BarChart3, CloudUpload, Radio, Bell, Bot, Clapperboard, Crown, LayoutDashboard, LayoutTemplate, MessagesSquare, ScrollText, Settings2, Smartphone, ShieldCheck, Sparkles, Users, BookOpen, KeyRound, Store,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -28,6 +28,7 @@ export const NAV: NavItem[] = [
   { path: '/community', label: 'Community', icon: MessagesSquare, group: 'People', live: false, keywords: 'moderation reports comments reviews clubs' },
   { path: '/ai', label: 'Mangawy AI', icon: Bot, group: 'Growth', live: false, keywords: 'mawy agents prompts llm recommendations' },
   { path: '/finance', label: 'Subscriptions', icon: Crown, group: 'Growth', live: false, keywords: 'plans revenue payments coupons finance' },
+  { path: '/app-updates', label: 'App updates', icon: Smartphone, group: 'Growth', live: true, keywords: 'apk android mobile application version release upload force forced optional download' },
   { path: '/marketing', label: 'Notifications', icon: Bell, group: 'Growth', live: false, keywords: 'push email campaigns marketing banners' },
   { path: '/security', label: 'Security', icon: ShieldCheck, group: 'System', live: true, keywords: 'audit log health system api 2fa sessions' },
   { path: '/audit', label: 'Audit Log', icon: ScrollText, group: 'System', live: true, keywords: 'history actions trail' },

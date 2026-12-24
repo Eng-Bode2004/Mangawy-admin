@@ -19,6 +19,7 @@ const AnimeImport = lazy(() => import('./pages/AnimeImport'));
 const Anime = lazy(() => import('./pages/Anime'));
 const Manga = lazy(() => import('./pages/Manga'));
 const MangaBook = lazy(() => import('./pages/MangaBook'));
+const AppUpdates = lazy(() => import('./pages/AppUpdates'));
 const Characters = lazy(() => import('./pages/sample/Characters'));
 const Homepage = lazy(() => import('./pages/Homepage'));
 const Community = lazy(() => import('./pages/sample/Community'));
@@ -46,6 +47,7 @@ export default function App() {
           <Route path="/import" element={<AnimeImport />} />
           <Route path="/manga" element={<Manga />} />
           <Route path="/manga/:id" element={<MangaBook />} />
+          <Route path="/app-updates" element={<AppUpdates />} />
           <Route path="/characters" element={<Characters />} />
           <Route path="/curation" element={<Homepage />} />
           <Route path="/shops" element={<Shops />} />

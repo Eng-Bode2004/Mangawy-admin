@@ -862,4 +862,35 @@ export const shopsApi = {
   suspend: (id: string, reason: string) => session.call('POST', `/admin/shops/${id}/suspend`, { reason }),
 };
 
+// ── App updates (/admin/app-releases) ────────────────────────────────────
+
+export interface AppRelease {
+  id: string;
+  status: 'UPLOADING' | 'READY' | 'PUBLISHED';
+  version: string | null;
+  build: number | null;
+  minSdk: number;
+  forced: boolean;
+  notes: string | null;
+  notesAr: string | null;
+  fileName: string;
+  sizeBytes: number;
+  sentBytes: number;
+  downloads: number;
+  url: string | null;
+  createdAt: string;
+  publishedAt: string | null;
+}
+export const appApi = {
+  list: () =>
+    session.call<{ items: AppRelease[]; downloadUrl: string }>('GET', '/admin/app-releases').catch((e) => {
+      throw e instanceof ApiError && e.status === 404 ? new ApiError(404, e.code, 'The server does not have app updates yet. Redeploy the backend, then try again.') : e;
+    }),
+  start: (body: { fileName: string; sizeBytes: number; fileKey: string }) => session.call<{ id: string; partBytes: number; have: number[] }>('POST', '/admin/app-releases', body),
+  sendPart: (id: string, index: number, part: Blob, sha256: string, signal: AbortSignal) => session.call('PUT', `/admin/app-releases/${id}/parts/${index}`, part, { headers: { 'x-chunk-sha256': sha256 }, signal }),
+  finish: (id: string) => session.call<AppRelease>('POST', `/admin/app-releases/${id}/finish`),
+  update: (id: string, body: { forced?: boolean; notes?: string | null; notesAr?: string | null; publish?: true }) => session.call<AppRelease>('PATCH', `/admin/app-releases/${id}`, body),
+  remove: (id: string) => session.call('DELETE', `/admin/app-releases/${id}`),
+};
+
 export const errorText = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : 'Something went wrong.');
