@@ -731,6 +731,64 @@ export const catalogApi = {
       ),
 };
 
+// ── Manga (/admin/manga) ─────────────────────────────────────────────────
+
+export type MangaStatus = 'ONGOING' | 'COMPLETED' | 'HIATUS';
+export interface MangaRow {
+  id: string;
+  title: string;
+  titleAr: string | null;
+  author: string | null;
+  synopsis: string | null;
+  synopsisAr: string | null;
+  genres: string[];
+  status: MangaStatus;
+  year: number | null;
+  /** How many chapters the manga has, uploaded or not. */
+  chapterCount: number;
+  direction: 'RTL' | 'LTR';
+  coverId: string | null;
+  coverUrl: string | null;
+  isPublished: boolean;
+  readyChapters: number;
+  readers: number;
+  lastChapterAt: string | null;
+  createdAt: string;
+}
+export interface MangaChapterRow {
+  id: string;
+  number: number;
+  title: string | null;
+  pageCount: number;
+  isReady: boolean;
+  publishedAt: string | null;
+  /** A PDF whose upload stopped half-way. */
+  unfinished: { sent: number; pageCount: number } | null;
+}
+export interface MangaDetail extends MangaRow {
+  chapters: MangaChapterRow[];
+}
+export type MangaInput = Pick<MangaRow, 'title' | 'titleAr' | 'author' | 'synopsis' | 'synopsisAr' | 'genres' | 'status' | 'year' | 'chapterCount' | 'direction' | 'coverId' | 'isPublished'>;
+
+export const mangaApi = {
+  list: (q: { q?: string; page?: number; limit?: number }) =>
+    session.call<Page<MangaRow>>('GET', `/admin/manga${qs(q)}`).catch((e) => {
+      throw e instanceof ApiError && e.status === 404 ? new ApiError(404, e.code, 'The server does not have manga yet. Redeploy the backend, then try again.') : e;
+    }),
+  detail: (id: string) => session.call<MangaDetail>('GET', `/admin/manga/${id}`),
+  create: (body: MangaInput & { confirmRights: true }) => session.call<MangaDetail>('POST', '/admin/manga', body),
+  update: (id: string, body: Partial<MangaInput>) => session.call<MangaDetail>('PATCH', `/admin/manga/${id}`, body),
+  remove: (id: string) => session.call<{ chapters: number; pages: number }>('DELETE', `/admin/manga/${id}`),
+  uploadCover: (picture: Blob) => session.call<{ id: string; url: string }>('POST', '/admin/manga/covers', picture),
+  startChapter: (mangaId: string, body: { number: number; pageCount: number; fileKey: string }) => session.call<{ chapterId: string; uploadId: string; have: number[] }>('POST', `/admin/manga/${mangaId}/chapters`, body),
+  sendPage: (chapterId: string, uploadId: string, number: number, page: { blob: Blob; width: number; height: number }, signal?: AbortSignal) =>
+    session.call('PUT', `/admin/manga/chapters/${chapterId}/uploads/${uploadId}/pages/${number}${qs({ width: page.width, height: page.height })}`, page.blob, { signal }),
+  finishChapter: (chapterId: string, uploadId: string) => session.call<{ pageCount: number }>('POST', `/admin/manga/chapters/${chapterId}/uploads/${uploadId}/finish`),
+  cancelChapter: (chapterId: string) => session.call('DELETE', `/admin/manga/chapters/${chapterId}/uploads`),
+  updateChapter: (chapterId: string, body: { number?: number; title?: string | null }) => session.call('PATCH', `/admin/manga/chapters/${chapterId}`, body),
+  removeChapter: (chapterId: string) => session.call<{ pages: number }>('DELETE', `/admin/manga/chapters/${chapterId}`),
+};
+
 // ── Shops (/admin/shops) ─────────────────────────────────────────────────
 // Times are milliseconds, prices Egyptian pounds.
 

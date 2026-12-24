@@ -25,6 +25,8 @@ The access token lives in memory and the refresh token in `sessionStorage`, so c
 
 | Live (backend data) | Sample data (no API yet, marked **Sample**) |
 | --- | --- |
-| Overview, Shops, Users, Roles & Access, Security, Audit Log, System Health, Settings → My account & 2FA | Analytics, Anime, Manga, Characters, Homepage, Community, Mangawy AI, Subscriptions, Notifications, Settings → Platform, API keys, backups |
+| Overview, Shops, Manga, Users, Roles & Access, Security, Audit Log, System Health, Settings → My account & 2FA | Analytics, Anime, Characters, Homepage, Community, Mangawy AI, Subscriptions, Notifications, Settings → Platform, API keys, backups |
+
+**Manga:** add a manga (cover, details, number of chapters), then drop one PDF per chapter. This browser cuts each PDF into page pictures (`src/lib/pdfPages.ts`, pdf.js) and uploads them one by one; an interrupted upload goes on where it stopped. Keep the tab open until it says ready.
 
 Sample modules keep changes in `localStorage` and are built to be wired to real endpoints as those backend modules are added (`src/lib/sample.ts` holds their data).

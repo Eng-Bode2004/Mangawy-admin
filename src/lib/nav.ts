@@ -19,7 +19,7 @@ export const NAV: NavItem[] = [
   { path: '/anime', label: 'Anime', icon: Clapperboard, group: 'Content', live: true, keywords: 'series movies seasons episodes video upload link catalogue cast characters voice actors' },
   { path: '/import', label: 'Import & Upload', icon: CloudUpload, group: 'Content', live: true, keywords: 'anime import upload bulk video anilist sync catalogue episodes missing matching jobs storage' },
   { path: '/streaming', label: 'Streaming', icon: Radio, group: 'Content', live: true, keywords: 'providers licenses agreements playback anilist import video catalogue failures' },
-  { path: '/manga', label: 'Manga', icon: BookOpen, group: 'Content', live: false, keywords: 'chapters pages reader webtoon' },
+  { path: '/manga', label: 'Manga', icon: BookOpen, group: 'Content', live: true, keywords: 'chapters pages pdf upload cover book reader webtoon' },
   { path: '/characters', label: 'Characters', icon: Sparkles, group: 'Content', live: false, keywords: 'cast voice actors popularity' },
   { path: '/curation', label: 'Homepage', icon: LayoutTemplate, group: 'Content', live: true, keywords: 'home page hero banner curation arrange order series movies featured' },
   { path: '/shops', label: 'Shops', icon: Store, group: 'People', live: true, keywords: 'merchants owners sellers approve activate verify reject products orders sales revenue analytics stores' },
