@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, BookOpen, Clapperboard, Compass, Film, GripVertical, Image as ImageIcon, PlayCircle, Plus, RotateCcw, Save, Search, Store, Tags, Trophy, Tv, Undo2, X, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, BookOpen, Clapperboard, Compass, Film, GripVertical, Image as ImageIcon, Palette, PlayCircle, Plus, RotateCcw, Save, Search, Store, Tags, Trophy, Tv, Undo2, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, catalogApi, errorText } from '@/lib/api';
 import { useApi, useDebounced } from '@/lib/hooks';
@@ -8,6 +8,7 @@ import { ConfirmButton, Empty, ErrorBox, Loading, PageHeader, Panel, Spinner, To
 const PARTS: Record<HomeKey, { name: string; about: string; icon: LucideIcon }> = {
   spotlight: { name: 'Big banner', about: 'The large rotating banner at the very top. Choose up to 10 titles; while you choose none, it shows the 5 most popular ones that can be watched.', icon: ImageIcon },
   ready: { name: 'Ready to watch', about: 'Titles that have video now. Titles without video cannot be placed here.', icon: PlayCircle },
+  creators: { name: 'Mangawy creators', about: 'Creators and their newest titles. You can move or hide this row; it fills itself.', icon: Palette },
   series: { name: 'Series', about: 'The Series row on Home (first 14) and the whole Series page follow this order.', icon: Tv },
   movies: { name: 'Movies', about: 'The Movies row on Home (first 14) and the whole Movies page follow this order.', icon: Film },
   top: { name: 'Top rated', about: 'The Top rated row on Home (first 14). Usually by score.', icon: Trophy },

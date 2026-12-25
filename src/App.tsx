@@ -7,6 +7,7 @@ import Login from './pages/Login';
 import Blocked from './pages/Blocked';
 
 const Overview = lazy(() => import('./pages/Overview'));
+const Creators = lazy(() => import('./pages/Creators'));
 const Shops = lazy(() => import('./pages/Shops'));
 const Users = lazy(() => import('./pages/Users'));
 const Roles = lazy(() => import('./pages/Roles'));
@@ -50,6 +51,7 @@ export default function App() {
           <Route path="/app-updates" element={<AppUpdates />} />
           <Route path="/characters" element={<Characters />} />
           <Route path="/curation" element={<Homepage />} />
+          <Route path="/creators" element={<Creators />} />
           <Route path="/shops" element={<Shops />} />
           <Route path="/users" element={<Users />} />
           <Route path="/roles" element={<Roles />} />

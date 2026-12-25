@@ -166,6 +166,9 @@ const STATUS_STYLE: Record<string, string> = {
   COMPLETED: 'border-violet/40 bg-violet/10 text-violet-soft',
   PAID: 'border-mint/40 bg-mint/10 text-mint',
   HEALTHY: 'border-mint/40 bg-mint/10 text-mint',
+  APPROVED: 'border-mint/40 bg-mint/10 text-mint',
+  LIVE: 'border-mint/40 bg-mint/10 text-mint',
+  REMOVED: 'border-rose/40 bg-rose/10 text-rose',
   VERIFIED: 'border-mint/40 bg-mint/10 text-mint',
   DEGRADED: 'border-amber/40 bg-amber/10 text-amber',
   DOWN: 'border-rose/40 bg-rose/10 text-rose',
@@ -199,6 +202,8 @@ export function RoleBadge({ role }: { role: string }) {
         ? 'border-violet/40 bg-violet/10 text-violet-soft'
         : role === 'MERCHANT'
           ? 'border-orange/40 bg-orange/10 text-orange'
+          : role === 'CREATOR'
+            ? 'border-violet/40 bg-violet/10 text-violet-soft'
           : 'border-cyan/30 bg-cyan/5 text-cyan';
   return <span className={cn('rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider', style)}>{role}</span>;
 }

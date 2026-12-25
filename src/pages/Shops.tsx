@@ -22,7 +22,7 @@ function PeriodSelect({ days, onChange }: { days: number; onChange: (d: number) 
   );
 }
 
-function Pager({ page, total, limit, onPage }: { page: number; total: number; limit: number; onPage: (p: number) => void }) {
+export function Pager({ page, total, limit, onPage }: { page: number; total: number; limit: number; onPage: (p: number) => void }) {
   const pages = Math.max(1, Math.ceil(total / limit));
   return (
     <div className="flex items-center justify-between border-t border-line px-4 py-3 text-xs text-ink-dim">
@@ -41,7 +41,7 @@ function Pager({ page, total, limit, onPage }: { page: number; total: number; li
   );
 }
 
-function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   return (
     <div className="relative min-w-[220px] flex-1">
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-dim" />
@@ -210,7 +210,7 @@ function OverviewTab({ onShop, onPending }: { onShop: (id: string) => void; onPe
 // ── One shop ────────────────────────────────────────────────────────────
 
 /** Rejecting or suspending needs a reason: the owner reads it. */
-function ReasonButton({ label, title, copy, presets, onSend }: { label: ReactNode; title: string; copy: string; presets: string[]; onSend: (reason: string) => Promise<boolean> }) {
+export function ReasonButton({ label, title, copy, presets, onSend }: { label: ReactNode; title: string; copy: string; presets: string[]; onSend: (reason: string) => Promise<boolean> }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);

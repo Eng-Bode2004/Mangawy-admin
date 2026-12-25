@@ -1,5 +1,5 @@
 import {
-  Activity, BarChart3, CloudUpload, Radio, Bell, Bot, Clapperboard, Crown, LayoutDashboard, LayoutTemplate, MessagesSquare, ScrollText, Settings2, Smartphone, ShieldCheck, Sparkles, Users, BookOpen, KeyRound, Store,
+  Activity, BarChart3, CloudUpload, Radio, Bell, Bot, Clapperboard, Crown, LayoutDashboard, LayoutTemplate, MessagesSquare, Palette, ScrollText, Settings2, Smartphone, ShieldCheck, Sparkles, Users, BookOpen, KeyRound, Store,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -23,6 +23,7 @@ export const NAV: NavItem[] = [
   { path: '/characters', label: 'Characters', icon: Sparkles, group: 'Content', live: false, keywords: 'cast voice actors popularity' },
   { path: '/curation', label: 'Homepage', icon: LayoutTemplate, group: 'Content', live: true, keywords: 'home page hero banner curation arrange order series movies featured' },
   { path: '/shops', label: 'Shops', icon: Store, group: 'People', live: true, keywords: 'merchants owners sellers approve activate verify reject products orders sales revenue analytics stores' },
+  { path: '/creators', label: 'Creators', icon: Palette, group: 'People', live: true, keywords: 'content creator studio approve review series films shorts episodes videos verified trusted storage comments' },
   { path: '/users', label: 'Users', icon: Users, group: 'People', live: true, keywords: 'accounts ban suspend members' },
   { path: '/roles', label: 'Roles & Access', icon: KeyRound, group: 'People', live: true, keywords: 'rbac permissions moderators' },
   { path: '/community', label: 'Community', icon: MessagesSquare, group: 'People', live: false, keywords: 'moderation reports comments reviews clubs' },

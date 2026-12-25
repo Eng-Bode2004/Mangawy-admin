@@ -1,6 +1,6 @@
 // How the Home page is arranged in the admin: pure list work, no requests.
 
-export type HomeKey = 'spotlight' | 'ready' | 'series' | 'discover' | 'movies' | 'top' | 'genres' | 'manga' | 'shops';
+export type HomeKey = 'spotlight' | 'ready' | 'creators' | 'series' | 'discover' | 'movies' | 'top' | 'genres' | 'manga' | 'shops';
 
 export interface HomeTitle {
   id: string;

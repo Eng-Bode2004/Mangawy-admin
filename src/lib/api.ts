@@ -862,6 +862,121 @@ export const shopsApi = {
   suspend: (id: string, reason: string) => session.call('POST', `/admin/shops/${id}/suspend`, { reason }),
 };
 
+// ── Creators (/admin/creators) ───────────────────────────────────────────
+
+export const CREATOR_STATUSES = ['pending', 'approved', 'rejected', 'suspended'] as const;
+export type CreatorStatus = (typeof CREATOR_STATUSES)[number];
+
+export interface CreatorDto {
+  id: string;
+  handle: string;
+  name: string;
+  tagline: string;
+  bio: string;
+  accent: string;
+  links: Record<string, string>;
+  verified: boolean;
+  trusted: boolean;
+  followers: number;
+  avatarUrl: string | null;
+  bannerUrl: string | null;
+  status: CreatorStatus;
+  reason: string | null;
+  submittedAt: string;
+  reviewedAt: string | null;
+}
+export interface CreatorOwner { id: string; username: string; email: string | null; accountStatus: string }
+export type CreatorRow = CreatorDto & { owner: CreatorOwner | null; titles: number; liveTitles: number };
+export interface CreatorEpisodeDto {
+  id: string;
+  number: number;
+  title: string | null;
+  synopsis: string | null;
+  durationSeconds: number | null;
+  thumbnailUrl: string | null;
+  publishAt: string | null;
+  status: 'draft' | 'review' | 'approved' | 'rejected';
+  reason: string | null;
+  live: boolean;
+  video: 'READY' | 'PROCESSING' | 'FAILED' | 'NEEDS_REVIEW' | 'MISSING_VIDEO';
+}
+interface CreatorTitleBase {
+  id: string;
+  kind: 'series' | 'movie' | 'short';
+  status: 'draft' | 'review' | 'approved' | 'rejected' | 'removed';
+  reason: string | null;
+  paused: boolean;
+  live: boolean;
+  rights: { kind: 'original' | 'licensed' | 'public_domain'; note: string | null; confirmedAt: string } | null;
+  title: string;
+  titleAr: string | null;
+  synopsis: string;
+  synopsisAr: string | null;
+  genres: string[];
+  tags: string[];
+  ageRating: string;
+  coverUrl: string | null;
+  bannerUrl: string | null;
+  likes: number;
+  comments: number;
+  submittedAt: string | null;
+  /** The creator edited the words or pictures after the last review. */
+  changedSinceReview: boolean;
+}
+export type CreatorTitleRow = CreatorTitleBase & { episodeCount: number; liveEpisodes: number; waitingEpisodes: number; views: number };
+export type CreatorTitleDetails = CreatorTitleBase & { creator: CreatorDto; seasons: { number: number; episodes: CreatorEpisodeDto[] }[] };
+export interface CreatorDetails {
+  creator: CreatorDto & { owner: CreatorOwner | null; quotaBytes: number };
+  titles: CreatorTitleRow[];
+  stats: {
+    period: { views: number; viewers: number; watchHours: number; newFollowers: number };
+    allTime: { views: number; watchHours: number; followers: number; likes: number; comments: number };
+    storage: { usedBytes: number; quotaBytes: number };
+    series: { date: string; views: number; watchHours: number; followers: number }[];
+  };
+}
+export interface CreatorStats {
+  creators: Record<CreatorStatus, number>;
+  titles: number;
+  liveTitles: number;
+  waitingTitles: number;
+  followers: number;
+  views: number;
+  watchHours: number;
+  /** Uploaded videos only play once an admin confirmed the streaming rights. */
+  uploadsActive: boolean;
+}
+export interface CreatorComment { id: string; text: string; createdAt: string; pinned: boolean; author: { name: string } }
+
+export const creatorsApi = {
+  list: (q: { page?: number; limit?: number; search?: string; status?: CreatorStatus }) => session.call<Page<CreatorRow>>('GET', `/admin/creators${qs(q)}`),
+  stats: () => session.call<CreatorStats>('GET', '/admin/creators/stats'),
+  queue: () => session.call<{ items: CreatorTitleDetails[] }>('GET', '/admin/creators/queue'),
+  creator: (id: string) => session.call<CreatorDetails>('GET', `/admin/creators/${id}`),
+  approve: (id: string) => session.call('POST', `/admin/creators/${id}/approve`),
+  reject: (id: string, reason: string) => session.call('POST', `/admin/creators/${id}/reject`, { reason }),
+  suspend: (id: string, reason: string) => session.call('POST', `/admin/creators/${id}/suspend`, { reason }),
+  privileges: (id: string, p: { verified?: boolean; trusted?: boolean; quotaGb?: number | null }) => session.call('PUT', `/admin/creators/${id}/privileges`, p),
+  title: (id: string) => session.call<CreatorTitleDetails>('GET', `/admin/creators/titles/${id}`),
+  approveTitle: (id: string, episodeIds?: string[]) => session.call('POST', `/admin/creators/titles/${id}/approve`, { episodeIds }),
+  rejectTitle: (id: string, reason: string, episodeIds?: string[]) => session.call('POST', `/admin/creators/titles/${id}/reject`, { reason, episodeIds }),
+  removeTitle: (id: string, reason: string) => session.call('POST', `/admin/creators/titles/${id}/remove`, { reason }),
+  restoreTitle: (id: string) => session.call('POST', `/admin/creators/titles/${id}/restore`),
+  comments: (id: string, page: number) => session.call<Page<CreatorComment>>('GET', `/admin/creators/titles/${id}/comments${qs({ page })}`),
+  deleteComment: (id: string) => session.call('DELETE', `/admin/creators/comments/${id}`),
+  /** A link that plays an episode, before it is public too. Plain MP4 where there is one: every browser plays it. */
+  async video(episodeId: string) {
+    interface Playback { source: { url: string; protocol: string }; alternatives: { assetId: string; protocol: string }[]; subtitles: { id: string; language: string; label: string; url: string }[] }
+    const open = (assetId?: string) => session.call<Playback>('POST', '/stream/sessions', { episodeId, assetId });
+    const p = await open();
+    const mp4 = p.source.protocol === 'HLS' && p.alternatives.find((a) => a.protocol === 'MP4');
+    const best = mp4 ? await open(mp4.assetId) : p;
+    // As local files, so the video itself needs no cross-site permission.
+    const subtitles = await Promise.all(best.subtitles.map(async (s) => ({ ...s, url: URL.createObjectURL(await (await fetch(s.url)).blob()) }))).catch(() => []);
+    return { url: best.source.url, subtitles };
+  },
+};
+
 // ── App updates (/admin/app-releases) ────────────────────────────────────
 
 export interface AppRelease {
